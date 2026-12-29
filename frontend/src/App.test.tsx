@@ -31,7 +31,7 @@ const REVIEW = {
       measured_at: '2026-01-06 07:30',
       controls: [
         { level: 1, lot: 'A', value: 99, z: 4.1 },
-        { level: 2, lot: 'A', value: 250, z: 0 },
+        { level: 2, lot: 'B', value: 250, z: null },
       ],
       broken: [{ rule: '1-3s', levels: [1] }],
       cause: 'random',
@@ -90,6 +90,7 @@ test('lists the rejected run and what it broke', async () => {
   expect(await screen.findByText('1 of 2 runs rejected')).toBeTruthy()
   const row = screen.getByText('2026-01-06 07:30').closest('tr')!
   expect(within(row).getByText(/1-3s: One control/)).toBeTruthy()
+  expect(within(row).getByText('99 (+4.1 SD), 250')).toBeTruthy()
   expect(within(row).getByText('Random error')).toBeTruthy()
 })
 

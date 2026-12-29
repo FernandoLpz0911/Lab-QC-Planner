@@ -68,9 +68,9 @@ async def upload(file: UploadFile) -> dict:
     text = await _read_upload(file)
     try:
         rows = store.read_csv(text)
+        return {"rows": len(rows), "added": store.save_results(database(), rows)}
     except store.ImportProblem as problem:
         raise HTTPException(422, str(problem)) from None
-    return {"rows": len(rows), "added": store.save_results(database(), rows)}
 
 
 @app.get("/api/plan")

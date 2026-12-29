@@ -89,7 +89,8 @@ The rules are also written twice, once to be easy to read for real data and once
 
 - Python and SQLite. A lab has a few thousand control results a year, so one file is enough.
 - Two copies of the rules. Real data has missing controls and new lots, and the simulation needs millions of runs in seconds. One version for both would be hard to read.
-- A bad import changes nothing. Every row is checked first, and the error names the line.
+- A bad import changes nothing. Every row is checked first, and the error names the line. Two different results for one level at one time are refused, because the app could only keep one.
+- A run is every level measured within 30 minutes. Analyzers often write the levels a few minutes apart, and rules like R-4s need them together.
 - Targets come from the first 20 results of a lot unless the lab gives its own. Those 20 are also checked against the target they set, which mostly finds large outliers.
 - Allowable errors start from the CLIA limits in force since January 2025 [10]. A lab can type its own.
 
@@ -98,6 +99,7 @@ The rules are also written twice, once to be easy to read for real data and once
 - It is a learning project, not a medical device. A lab should not use it to release patient results.
 - All results in it are made up. I have not tested it with data from a real lab.
 - The answer and the number of patients per run are based on shifts in the average. Growing spread is only shown.
+- It can't follow an old and a new lot of the same level measured at the same minute.
 - It cannot know the bias. That has to come from proficiency testing or a peer group.
 - US rules ask for two control levels per quantitative test [11], so plans with one control are left out.
 - It assumes results follow a normal distribution.

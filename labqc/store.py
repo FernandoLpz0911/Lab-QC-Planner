@@ -3,7 +3,7 @@
 import csv
 import io
 import sqlite3
-from collections.abc import Iterable
+from collections.abc import Sequence
 from datetime import datetime
 from math import isfinite
 from pathlib import Path
@@ -59,10 +59,11 @@ def _parse_row(row: dict[str, str]) -> dict:
     return {**row, "level": level, "value": value, "measured_at": measured_at}
 
 
-def save_results(conn: sqlite3.Connection, rows: Iterable[dict]) -> int:
+def save_results(conn: sqlite3.Connection, rows: Sequence[dict]) -> int:
     """Save results and set targets for lots that now have enough of them.
 
-    Importing the same file twice changes nothing. Returns how many rows were new.
+    Importing the same file twice changes nothing. Returns how many rows were new. If a level
+    has two different results at one time, nothing is saved, because one would be lost.
     """
     before = conn.total_changes
     with conn:
@@ -72,6 +73,17 @@ def save_results(conn: sqlite3.Connection, rows: Iterable[dict]) -> int:
             rows,
         )
         added = conn.total_changes - before
+        for row in rows:
+            saved = conn.execute(
+                "SELECT lot, value FROM control_result "
+                "WHERE test = :test AND level = :level AND measured_at = :measured_at",
+                row,
+            ).fetchone()
+            if tuple(saved) != (row["lot"], row["value"]):
+                raise ImportProblem(
+                    f"{row['test']} level {row['level']} has two different results at "
+                    f"{row['measured_at']}. Nothing was saved."
+                )
         _set_missing_targets(conn)
     return added
 

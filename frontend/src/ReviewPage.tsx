@@ -119,7 +119,9 @@ export default function ReviewPage({ list, test, onTest, onUploaded }: Props) {
                       <td>{run.measured_at}</td>
                       <td>
                         {run.controls
-                          .map((c) => `${c.value} (${(c.z ?? 0) > 0 ? '+' : ''}${c.z} SD)`)
+                          .map((c) =>
+                            c.z === null ? c.value : `${c.value} (${c.z > 0 ? '+' : ''}${c.z} SD)`,
+                          )
                           .join(', ')}
                       </td>
                       <td>

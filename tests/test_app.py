@@ -68,6 +68,26 @@ def test_columns_can_be_in_any_order_and_case():
     ]
 
 
+@pytest.mark.parametrize("second", ["Glucose,1,A,2026-01-05,99\n", "Glucose,1,B,2026-01-05,95\n"])
+def test_two_different_results_at_one_time_are_refused(conn, second):
+    first = "Glucose,1,A,2026-01-05,95\n"
+    with pytest.raises(store.ImportProblem, match="two different results at 2026-01-05 00:00"):
+        store.save_results(conn, store.read_csv(HEADER + first + second))
+    assert store.test_names(conn) == []
+
+
+def test_levels_a_few_minutes_apart_are_one_run(conn):
+    for level in (1, 2):
+        store.set_target(conn, "Glucose", level, "A", 100, 1)
+    rows = [("2", "07:30", 102.5), ("1", "07:41", 97.5), ("1", "07:55", 100), ("2", "08:40", 100)]
+    text = "".join(f"Glucose,{level},A,2026-01-05 {t},{v}\n" for level, t, v in rows)
+    store.save_results(conn, store.read_csv(HEADER + text))
+    first, repeat, later = review(conn, "Glucose")["runs"]
+    assert [c["level"] for c in first["controls"]] == [1, 2]
+    assert first["broken"] == [{"rule": "R-4s", "levels": [1, 2]}]
+    assert (repeat["measured_at"], later["measured_at"]) == ("2026-01-05 07:55", "2026-01-05 08:40")
+
+
 def test_no_target_until_a_lot_has_20_results(conn):
     lines = [f"Glucose,1,A,2026-01-{day:02} 08:00,{90 + day % 3}\n" for day in range(1, 21)]
     store.save_results(conn, store.read_csv(HEADER + "".join(lines[:19])))
@@ -125,6 +145,12 @@ def test_api_refuses_a_bad_upload(client):
     for content in (b"a,b\n1,2\n", b"\xff\xfe\x00"):
         assert client.post("/api/results", files={"file": ("x.csv", content)}).status_code == 422
     assert client.get("/api/tests").json()["tests"] == []
+
+
+def test_api_refuses_two_results_at_one_time(client):
+    text = HEADER + "Glucose,1,A,2026-01-05,95\nGlucose,1,A,2026-01-05,99\n"
+    sent = client.post("/api/results", files={"file": ("x.csv", text)})
+    assert sent.status_code == 422 and "Nothing was saved" in sent.json()["detail"]
 
 
 def test_api_plan(client):
