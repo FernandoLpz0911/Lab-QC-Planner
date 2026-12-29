@@ -38,6 +38,7 @@ export interface Option {
   controls: number
   false_rejects: number
   detection: number
+  spread_detection: number
   largest_run: number
   good_enough: boolean
 }
@@ -45,6 +46,7 @@ export interface Option {
 export interface Plan {
   sigma: number
   critical_shift: number
+  critical_spread: number
   patients: number
   options: Option[]
   best: Option | null

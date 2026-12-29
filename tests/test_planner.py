@@ -7,6 +7,11 @@ def test_published_cholesterol_example():
     """Allowable error 10%, bias 2%, CV 2% must catch a shift of 2.35 SD."""
     result = plan(allowable=10, bias=2, cv=2, patients=100)
     assert (result.sigma, result.critical_shift) == (4.0, 2.35)
+    assert result.critical_spread == 2.42
+
+
+def test_a_poor_test_never_asks_for_a_smaller_spread():
+    assert plan(allowable=1, bias=0, cv=1, patients=1).critical_spread == 1
 
 
 def test_bias_counts_the_same_in_both_directions():

@@ -135,6 +135,10 @@ export default function PlanPage({ tests, test, onTest }: {
             This test has a sigma of {plan.sigma}. The rules must catch a shift of{' '}
             {plan.critical_shift} SD at least 90% of the time and reject at most 5% of good runs.
           </p>
+          <p>
+            Results can also spread out. The table shows how often each option notices when the SD
+            grows {plan.critical_spread} times. That is harder to catch, so it is not required.
+          </p>
           {power && <PowerChart shifts={power.shifts} curves={curves} critical={plan.critical_shift} />}
           <div className="scroll">
             <table>
@@ -144,6 +148,7 @@ export default function PlanPage({ tests, test, onTest }: {
                   <th className="number">Controls</th>
                   <th className="number">False alarms</th>
                   <th className="number">Catches the shift</th>
+                  <th className="number">Catches the spread</th>
                   <th className="number">Most patients per run</th>
                   <th>Good enough</th>
                 </tr>
@@ -159,6 +164,7 @@ export default function PlanPage({ tests, test, onTest }: {
                     <td className="number">{o.controls}</td>
                     <td className="number">{percent(o.false_rejects, 1)}</td>
                     <td className="number">{percent(o.detection)}</td>
+                    <td className="number">{percent(o.spread_detection)}</td>
                     <td className="number">{o.largest_run >= 1000 ? '1000+' : o.largest_run}</td>
                     <td>{o.good_enough ? 'Yes' : 'No'}</td>
                   </tr>

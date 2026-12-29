@@ -60,12 +60,15 @@ def _check(args) -> int:
 def _plan(args) -> int:
     plan = planner.plan(args.allowable, args.bias, args.cv, args.patients)
     print(f"sigma {plan.sigma}, must catch a shift of {plan.critical_shift} SD")
-    print(f"{'controls':>8}  {'rules':<28}{'false alarms':>12}{'detection':>11}{'max run':>9}")
+    print(f"spread is how often an SD {plan.critical_spread} times larger is caught")
+    print(
+        f"{'controls':>8}  {'rules':<28}{'false alarms':>12}{'shift':>8}{'spread':>8}{'max run':>9}"
+    )
     for o in plan.options:
         mark = "*" if o == plan.best else " "
         print(
             f"{o.controls:>7}{mark}  {o.rules:<28}{o.false_rejects:>12.1%}"
-            f"{o.detection:>11.0%}{o.largest_run:>9}"
+            f"{o.detection:>8.0%}{o.spread_detection:>8.0%}{o.largest_run:>9}"
         )
     if plan.best is None:
         print("No option is good enough. The test needs a smaller CV or bias, or shorter runs.")

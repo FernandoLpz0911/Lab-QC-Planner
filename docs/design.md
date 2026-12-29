@@ -42,6 +42,8 @@ After a rejected run the history starts over, because the lab is supposed to fix
 4. It must also allow the number of patients the lab wants between control runs. The limit is one wrong result expected to stay reported, for the worst size of shift. This is Parvin's MaxE(Nuf) idea [7][8].
 5. Of the good ones, the planner picks the fewest controls, then the fewest false alarms.
 
+Results can also spread out instead of shifting. The critical spread is sigma / 1.65, the number of times larger the SD may get [5]. The planner shows how often each option catches it, but does not require 90%. Rules catch this less often: Westgard reports about 43% to 73% with four controls for the cholesterol example below [6], and at sigma 4 none of the 21 options here reaches 90%.
+
 For step 4, the shift starts at a random point between two control runs. When a run is rejected, the results since the last good run are corrected. So results only stay wrong if a control run passes while the shift is there. If Sk is the chance that the shift is still not caught after k runs, the patients affected are
 
     patients per run x (S1/2 + S2 + S3 + ...)
@@ -54,9 +56,9 @@ The rejection rates come from simulation, because rules like 4-1s look back over
 
 The tests compare the simulation with exact math and with numbers other people published:
 
-- Single-limit rules have an exact formula. The simulation is within 1 percentage point at every shift, and within 2 for 1-2s.
+- Single-limit rules have an exact formula. The simulation is within 1 percentage point at every shift and spread, and within 2 for 1-2s.
 - Published false rejection rates for 1-2s are 9%, 14% and 18% for 2, 3 and 4 controls [2]. The simulation gives 9%, 13% and 17%. The exact values are 8.9%, 13.0% and 17.0%.
-- Westgard's worked cholesterol example (10% allowable, 2% bias, 2% CV) must catch a shift of 2.35 SD [6]. The planner gives the same.
+- Westgard's worked cholesterol example (10% allowable, 2% bias, 2% CV) must catch a shift of 2.35 SD, or an SD 2.42 times larger [6]. The planner gives the same.
 - His run size calculator gives 74 and 39 patients for 1-3s/2-2s/R-4s with two controls at sigma 4.28 and 4.02 [8]. The formula above gives 75 and 40 when, like the calculator, it only counts rules inside a run. That reading of the calculator is mine. The planner also looks back over earlier runs, so it gives 95 and 52.
 - A 2025 study used 1-3s/2-2s/R-4s/4-1s with four controls for sigma 4 to 5, and found no rule good enough below 4 [9]. The planner picks the same rules at sigma 4 and nothing at 3.5.
 
@@ -76,7 +78,7 @@ The rules are also written twice, once to be easy to read for real data and once
 
 - It is a learning project, not a medical device. A lab should not use it to release patient results.
 - All results in it are made up. I have not tested it with data from a real lab.
-- It plans for shifts in the average. Growing spread is caught by the rules but is not part of the plan.
+- The answer and the number of patients per run are based on shifts in the average. Growing spread is only shown.
 - It cannot know the bias. That has to come from proficiency testing or a peer group.
 - US rules ask for two control levels per quantitative test [11], so plans with one control are left out.
 - It assumes results follow a normal distribution.
@@ -84,7 +86,6 @@ The rules are also written twice, once to be easy to read for real data and once
 ## What could come next
 
 - Use patient results as an extra control, with moving averages. A 2019 study found that a shift the size of the allowable error took a median of 7 to 86 results to notice, depending on the test and direction [12]. Fewer than 9% of labs do this [1].
-- Plan for growing spread as well as shifts.
 - Compare several analyzers that run the same test.
 
 ## Sources

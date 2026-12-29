@@ -39,11 +39,11 @@ const REVIEW = {
   ],
 }
 const option = (rules: string, controls: number, good_enough: boolean) => ({
-  rules, controls, false_rejects: 0.01, detection: 0.9, largest_run: 1000, good_enough,
+  rules, controls, false_rejects: 0.01, detection: 0.9, spread_detection: 0.42, largest_run: 1000, good_enough,
 })
 const BEST = option('1-3s', 3, true)
 const PLAN = {
-  sigma: 4, critical_shift: 2.35, patients: 100, best: BEST,
+  sigma: 4, critical_shift: 2.35, critical_spread: 2.42, patients: 100, best: BEST,
   options: [option('1-2s', 2, false), BEST],
 }
 const POWER = {
@@ -115,6 +115,8 @@ test('the plan starts from the harder level and names one option', async () => {
   render(<App />)
   await userEvent.click(await screen.findByRole('button', { name: 'Choose rules' }))
   expect(await screen.findByText('Use 1-3s with 3 controls per run.')).toBeTruthy()
+  expect(screen.getByText(/SD grows 2.42 times/)).toBeTruthy()
+  expect(screen.getAllByText('42%')).toHaveLength(2)
   expect(calls.some((c) => c.includes('allowable=8&cv=2&bias=0&patients=100'))).toBe(true)
 })
 

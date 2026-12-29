@@ -1,7 +1,8 @@
 """How often each set of rules rejects a run, found by simulating many labs at once.
 
-Results only depend on the number of controls per run and the size of the shift in SD units, not
-on the test being run. So the table is built once, saved as data/power.json, and the planner
+Results only depend on the number of controls per run and the size of the problem in SD units,
+not on the test being run. There are two kinds of problem: the average shifts, or the results
+spread out. So the table is built once, saved as data/power.json, and the planner
 only looks values up. Rebuild it with `python scripts/build_power_table.py`.
 """
 
@@ -103,12 +104,33 @@ def simulate_controls(controls: int, shifts: np.ndarray, labs: int, seed: int) -
     return [{"rules": name, "controls": controls, **e} for name, e in entries.items()]
 
 
-def build_table(shifts: np.ndarray, labs: int, seed: int) -> dict:
+def simulate_spread(controls: int, spreads: np.ndarray, labs: int, seed: int) -> list[list]:
+    """First-run rejection rates when the SD grows, one list per rule set."""
+    rng = np.random.default_rng([seed, controls, 1])
+    stable = rng.standard_normal((labs, STABLE_RUNS + 1, controls))
+    rejects = [[] for _ in RULE_SETS]
+    for spread in spreads:
+        z = stable.copy()
+        z[:, STABLE_RUNS:] *= spread
+        masks = rule_masks(z)
+        for name, out in zip(RULE_SETS, rejects, strict=True):
+            rejected = np.logical_or.reduce([masks[r] for r in name.split("/")])
+            kept = ~rejected[:, :STABLE_RUNS].any(axis=1)
+            out.append(round(float(rejected[kept, STABLE_RUNS].mean()), 4))
+    return rejects
+
+
+def build_table(shifts: np.ndarray, spreads: np.ndarray, labs: int, seed: int) -> dict:
     with ProcessPoolExecutor() as pool:
         jobs = [pool.submit(simulate_controls, n, shifts, labs, seed) for n in CONTROLS]
+        spread_jobs = [pool.submit(simulate_spread, n, spreads, labs, seed) for n in CONTROLS]
         options = [option for job in jobs for option in job.result()]
+        spread_rejects = [rejects for job in spread_jobs for rejects in job.result()]
+    for option, rejects in zip(options, spread_rejects, strict=True):
+        option["spread_rejects"] = rejects
     return {
         "shifts": [round(float(s), 2) for s in shifts],
+        "spreads": [round(float(s), 2) for s in spreads],
         "labs": labs,
         "seed": seed,
         "options": options,
