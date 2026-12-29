@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/FernandoLpz0911/Lab-QC-Planner/actions/workflows/ci.yml/badge.svg)](https://github.com/FernandoLpz0911/Lab-QC-Planner/actions/workflows/ci.yml)
 
-Medical labs test control samples with a known value to make sure their machines still measure correctly. In a 2025 survey, a third of labs said a control was out of range every day. Half of them use the same tight limits for every test, which also stop about 1 in 11 runs that are fine.
+Medical labs test control samples with a known value to make sure their machines still measure correctly. In a 2025 survey, a third of labs said a control was out of range every day. Half of them use the same tight limits for every test, which also stop about 1 in 11 good runs when two controls are used.
 
 This app checks control results against the common rules, and works out which rules a test really needs.
 
