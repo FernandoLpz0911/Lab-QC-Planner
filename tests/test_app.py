@@ -7,8 +7,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from labqc import api, cli, store
-from labqc.demo import NOISE, OUTLIER, SHIFT, demo_csv, demo_patients
-from labqc.review import review
+from labqc.demo import MAIN, NOISE, OUTLIER, SHIFT, demo_csv, demo_patients
+from labqc.review import compare_analyzers, review
 
 HEADER = "test,level,lot,measured_at,value\n"
 
@@ -31,12 +31,13 @@ def client(monkeypatch, tmp_path):
 
 
 def rejected_days(conn, test):
-    return {i for i, run in enumerate(review(conn, test)["runs"]) if run["broken"]}
+    runs = review(conn, test, analyzer=MAIN)["runs"]
+    return {i for i, run in enumerate(runs) if run["broken"]}
 
 
 def test_importing_twice_adds_nothing(conn):
     rows = store.read_csv(demo_csv())
-    assert store.save_results(conn, rows) == len(rows) == 960
+    assert store.save_results(conn, rows) == len(rows) == 1200
     assert store.save_results(conn, rows) == 0
 
 
@@ -60,6 +61,7 @@ def test_columns_can_be_in_any_order_and_case():
     assert rows == [
         {
             "test": "Glucose",
+            "analyzer": "",
             "level": 1,
             "lot": "A",
             "measured_at": "2026-01-05 00:00",
@@ -134,8 +136,10 @@ def test_api_upload_and_review(client):
     assert client.get("/api/tests").json()["tests"] == []
     assert client.get("/api/tests/Glucose/runs").status_code == 404
     sent = client.post("/api/results", files={"file": ("qc.csv", demo_csv())})
-    assert sent.json() == {"rows": 960, "added": 960}
-    found = client.get("/api/tests/Potassium/runs", params={"rules": "1-3s"}).json()
+    assert sent.json() == {"rows": 1200, "added": 1200}
+    found = client.get(
+        "/api/tests/Potassium/runs", params={"rules": "1-3s", "analyzer": MAIN}
+    ).json()
     assert len(found["runs"]) == 120
     assert {b["rule"] for run in found["runs"] for b in run["broken"]} == {"1-3s"}
     assert client.get("/api/tests/Potassium/runs", params={"rules": "x"}).status_code == 422
@@ -165,7 +169,7 @@ def test_api_monthly_report(client):
     assert client.get("/api/monthly.csv").text == ""
     client.post("/api/results", files={"file": ("qc.csv", demo_csv())})
     rows = list(csv.DictReader(io.StringIO(client.get("/api/monthly.csv").text)))
-    assert sum(int(r["results"]) for r in rows) == 960
+    assert sum(int(r["results"]) for r in rows) == 1200
 
 
 def test_the_app_starts_with_demo_results(monkeypatch):
@@ -173,14 +177,17 @@ def test_the_app_starts_with_demo_results(monkeypatch):
     client = TestClient(api.app)
     listed = client.get("/api/tests").json()
     assert listed["demo"] and len(listed["tests"]) == 4
-    assert client.get("/api/tests/Glucose/runs").json()["problems"][0]["fix"]["initials"] == "AB"
+    assert (
+        client.get("/api/tests/Glucose/runs?analyzer=Main").json()["problems"][0]["fix"]["initials"]
+        == "AB"
+    )
 
 
 def test_command_line(tmp_path, capsys):
     path = tmp_path / "qc.csv"
     assert cli.main(["demo", str(path)]) == 0
     assert cli.main(["check", str(path)]) == 1
-    assert "2026-03-06 07:30  Glucose  1-3s\n" in capsys.readouterr().out
+    assert "2026-03-06 07:30  Glucose, Main  1-3s\n" in capsys.readouterr().out
     assert cli.main(["plan", "--allowable", "10", "--bias", "2", "--cv", "2"]) == 0
     assert "sigma 4.0" in capsys.readouterr().out
     assert cli.main(["plan", "--allowable", "3", "--cv", "1"]) == 0
@@ -298,7 +305,8 @@ def test_uploads_at_the_same_time_all_arrive(client):
 
 def test_api_fix(client):
     client.post("/api/results", files={"file": ("qc.csv", client.get("/api/example.csv").text)})
-    fix = {"measured_at": "2026-03-06 07:30", "cause": "Bubble", "action": "Reran", "initials": "A"}
+    fix = {"analyzer": MAIN, "measured_at": "2026-03-06 07:30"}
+    fix |= {"cause": "Bubble", "action": "Reran", "initials": "A"}
     url = "/api/tests/Glucose/fixes"
     assert client.post(url, json=fix | {"action": "  "}).status_code == 422
     assert client.post(url, json=fix | {"measured_at": "2020-01-01 07:30"}).status_code == 404
@@ -330,3 +338,47 @@ def test_command_line_targets(tmp_path, capsys):
     targets.write_text("test,level,lot,mean,sd\nIron,1,A,100,0\n")
     assert cli.main(["check", str(results), "--targets", str(targets)]) == 2
     assert "Line 2: the mean must be" in capsys.readouterr().err
+
+
+def test_analyzers_are_judged_on_their_own(conn):
+    header = "analyzer," + HEADER
+    rows = [("Main", 100, 5), ("Main", 100, 6), ("Backup", 110, 5), ("Backup", 111, 6)]
+    text = "".join(f"{a},Glucose,1,A,2026-01-{d:02} 08:00,{v}\n" for a, v, d in rows)
+    store.set_target(conn, "Glucose", 1, "A", 110, 2, "Backup")
+    store.set_target(conn, "Glucose", 1, "A", 110, 2, "Main")
+    store.save_results(conn, store.read_csv(header + text))
+    assert len(review(conn, "Glucose", analyzer="Main")["problems"]) == 1
+    assert review(conn, "Glucose", analyzer="Backup")["problems"] == []
+    store.add_fix(conn, "Glucose", "2026-01-05 08:00", "x", "y", "AB", "Backup")
+    assert review(conn, "Glucose", analyzer="Main")["problems"][0]["fix"] is None
+
+
+def test_analyzers_are_compared_on_the_newest_lot_they_share(conn):
+    text = "analyzer," + HEADER
+    for analyzer, lot, day, value in [
+        ("Main", "A", 5, 50),
+        ("Backup", "A", 5, 90),
+        ("Main", "B", 6, 99),
+        ("Main", "B", 7, 97),
+        ("Backup", "B", 6, 102),
+        ("Main", "C", 8, 500),
+    ]:
+        text += f"{analyzer},Glucose,1,{lot},2026-01-{day:02} 08:00,{value}\n"
+    store.save_results(conn, store.read_csv(text))
+    main, backup = compare_analyzers(conn, "Glucose")
+    assert (main["analyzer"], main["lot"], main["lot_mean"]) == ("Main", "B", 98)
+    assert (main["difference"], backup["difference"]) == (-2, 2)
+
+
+def test_one_analyzer_has_nothing_to_compare_with(conn):
+    glucose(conn, 100, 101)
+    [only] = compare_analyzers(conn, "Glucose")
+    assert (only["analyzer"], only["difference"], only["lot"]) == ("", None, None)
+
+
+def test_api_compares_the_demo_analyzers(client):
+    client.post("/api/results", files={"file": ("qc.csv", demo_csv())})
+    assert client.get("/api/tests").json()["analyzers"]["Potassium"] == ["Main", "Backup"]
+    rows = client.get("/api/tests/Potassium/analyzers").json()
+    assert [(r["level"], r["analyzer"]) for r in rows[:2]] == [(1, "Main"), (1, "Backup")]
+    assert rows[0]["difference"] < 0 < rows[1]["difference"]

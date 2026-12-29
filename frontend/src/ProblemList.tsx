@@ -19,8 +19,9 @@ function when({ first, last, runs }: Problem) {
   return `${first.measured_at} to ${last}, ${runs} runs in a row`
 }
 
-export default function ProblemList({ test, problems, rules, onSaved }: {
+export default function ProblemList({ test, analyzer, problems, rules, onSaved }: {
   test: string
+  analyzer: string
   problems: Problem[]
   rules: Record<string, string>
   onSaved: () => void
@@ -77,7 +78,7 @@ export default function ProblemList({ test, problems, rules, onSaved }: {
                 </span>
               </p>
             ) : (
-              <FixForm test={test} run={problem.last} onSaved={onSaved} />
+              <FixForm test={test} analyzer={analyzer} run={problem.last} onSaved={onSaved} />
             )}
           </li>
         ))}
@@ -86,7 +87,12 @@ export default function ProblemList({ test, problems, rules, onSaved }: {
   )
 }
 
-function FixForm({ test, run, onSaved }: { test: string; run: string; onSaved: () => void }) {
+function FixForm({ test, analyzer, run, onSaved }: {
+  test: string
+  analyzer: string
+  run: string
+  onSaved: () => void
+}) {
   const [answers, setAnswers] = useState({ cause: '', action: '', initials: '' })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -95,7 +101,7 @@ function FixForm({ test, run, onSaved }: { test: string; run: string; onSaved: (
     event.preventDefault()
     setSaving(true)
     try {
-      await addFix(test, { measured_at: run, ...answers })
+      await addFix(test, { analyzer, measured_at: run, ...answers })
       onSaved()
     } catch (problem) {
       setError((problem as Error).message)

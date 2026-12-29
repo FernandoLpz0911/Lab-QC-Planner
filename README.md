@@ -13,6 +13,7 @@ This app checks control results against the common rules, and works out which ru
 - Imports control results from a CSV and marks the runs that break a rule, with the likely cause.
 - Groups bad runs into problems. For each one you write down what was wrong, what you did and your initials, and the rules start over from there.
 - Uses the mean and SD you enter for a lot, or its first 20 results until you do.
+- Puts analyzers that run the same test side by side: how steady each one is, and how far they are apart.
 - Compares 21 options for a test by false alarms, how well they catch a real problem, and how many patients can safely go between control runs. Then it names one.
 - Tests how fast an average of patient results would notice a problem between control runs.
 - Makes a monthly summary you can open in Tableau or Power BI.
@@ -31,7 +32,7 @@ python -m venv .venv && .venv/bin/pip install -e ".[dev]"
 
 Open http://localhost:8000. It starts with made-up results that have a few problems added on purpose. To keep your own results, set a database file first: `export LABQC_DB=qc.db`.
 
-The CSV needs the columns `test`, `level`, `lot`, `measured_at` and `value`. The page links to an example file. A targets file needs `test`, `level`, `lot`, `mean` and `sd`.
+The CSV needs the columns `test`, `level`, `lot`, `measured_at` and `value`. Add an `analyzer` column if a test runs on more than one. The page links to an example file. A targets file needs `test`, `level`, `lot`, `mean` and `sd`.
 
 It also works without the page:
 

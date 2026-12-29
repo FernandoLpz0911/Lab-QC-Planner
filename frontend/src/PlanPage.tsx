@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getPlan, getPower, getRuns } from './api'
-import type { Level, Option, Plan, Power } from './api'
+import { getPlan, getPower, getAnalyzers } from './api'
+import type { AnalyzerLevel, Level, Option, Plan, Power } from './api'
 import PowerChart from './PowerChart'
 
 const FIELDS = [
@@ -24,7 +24,7 @@ const title = (o: { rules: string; controls: number }) => `${o.rules}, ${o.contr
 const percent = (value: number, digits = 0) => `${(value * 100).toFixed(digits)}%`
 
 /** The level with the least room for error decides which rules the test needs. */
-export function hardestLevel(levels: Level[]): Level | undefined {
+export function hardestLevel<T extends Level>(levels: T[]): T | undefined {
   const room = (l: Level) => (l.allowable ?? 0) / (l.cv ?? 1)
   return levels.filter((l) => l.allowable && l.cv).sort((a, b) => room(a) - room(b))[0]
 }
@@ -48,7 +48,7 @@ export default function PlanPage({ tests, test, onTest }: {
   const [inputs, setInputs] = useState<Record<string, string>>({
     allowable: '', cv: '', bias: '0', patients: '100',
   })
-  const [from, setFrom] = useState<Level>()
+  const [from, setFrom] = useState<AnalyzerLevel>()
   const [plan, setPlan] = useState<Plan | null>(null)
   const [power, setPower] = useState<Power | null>(null)
   const [picked, setPicked] = useState<Option | null>(null)
@@ -61,8 +61,8 @@ export default function PlanPage({ tests, test, onTest }: {
   useEffect(() => {
     if (!test) return
     let current = true
-    getRuns(test, ['1-3s'])
-      .then(({ levels }) => {
+    getAnalyzers(test)
+      .then((levels) => {
         if (!current) return
         const level = hardestLevel(levels)
         setFrom(level)
@@ -135,7 +135,8 @@ export default function PlanPage({ tests, test, onTest }: {
       </div>
       {from && (
         <p className="note">
-          Allowable error and CV start from level {from.level}, the harder one. Bias has to come
+          Allowable error and CV start from level {from.level}
+          {from.analyzer && ` on ${from.analyzer}`}, the hardest one. Bias has to come
           from proficiency testing or a peer group.
         </p>
       )}

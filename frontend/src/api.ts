@@ -1,5 +1,6 @@
 export interface TestList {
   tests: string[]
+  analyzers: Record<string, string[]>
   rules: Record<string, string>
   default_rules: string[]
   demo: boolean
@@ -52,8 +53,17 @@ export interface Problem {
   fix: Fix | null
 }
 
+/** One control level on one analyzer. The last three are null when there is nothing to compare. */
+export interface AnalyzerLevel extends Level {
+  analyzer: string
+  lot: string | null
+  lot_mean: number | null
+  difference: number | null
+}
+
 export interface Review {
   test: string
+  analyzer: string
   rules: string[]
   levels: Level[]
   lots: Lot[]
@@ -117,10 +127,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const getTests = () => request<TestList>('/tests')
 
-export const getRuns = (test: string, rules: string[]) =>
+export const getRuns = (test: string, analyzer: string, rules: string[]) =>
   request<Review>(
-    `/tests/${encodeURIComponent(test)}/runs?${new URLSearchParams({ rules: rules.join('/') })}`,
+    `/tests/${encodeURIComponent(test)}/runs?${new URLSearchParams({ analyzer, rules: rules.join('/') })}`,
   )
+
+export const getAnalyzers = (test: string) =>
+  request<AnalyzerLevel[]>(`/tests/${encodeURIComponent(test)}/analyzers`)
 
 const sendJson = (path: string, method: string, body: object) =>
   request<unknown>(path, {
@@ -129,17 +142,20 @@ const sendJson = (path: string, method: string, body: object) =>
     body: JSON.stringify(body),
   })
 
-export const addFix = (test: string, fix: Omit<Fix, 'fixed_at'> & { measured_at: string }) =>
+export const addFix = (
+  test: string,
+  fix: Omit<Fix, 'fixed_at'> & { analyzer: string; measured_at: string },
+) =>
   sendJson(`/tests/${encodeURIComponent(test)}/fixes`, 'POST', fix)
 
 export const setTarget = (
   test: string,
-  target: { level: number; lot: string; mean: number; sd: number },
+  target: { analyzer: string; level: number; lot: string; mean: number; sd: number },
 ) => sendJson(`/tests/${encodeURIComponent(test)}/targets`, 'PUT', target)
 
-export const clearTarget = (test: string, { level, lot }: Lot) =>
+export const clearTarget = (test: string, analyzer: string, { level, lot }: Lot) =>
   request<void>(
-    `/tests/${encodeURIComponent(test)}/targets?${new URLSearchParams({ level: String(level), lot })}`,
+    `/tests/${encodeURIComponent(test)}/targets?${new URLSearchParams({ analyzer, level: String(level), lot })}`,
     { method: 'DELETE' },
   )
 

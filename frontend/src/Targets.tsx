@@ -4,8 +4,9 @@ import { clearTarget, setTarget } from './api'
 import type { Lot } from './api'
 
 /** The mean and SD each lot is judged against. A lab usually has its own. */
-export default function Targets({ test, lots, onSaved }: {
+export default function Targets({ test, analyzer, lots, onSaved }: {
   test: string
+  analyzer: string
   lots: Lot[]
   onSaved: () => void
 }) {
@@ -18,8 +19,9 @@ export default function Targets({ test, lots, onSaved }: {
       </p>
       {lots.map((lot) => (
         <TargetForm
-          key={`${test} ${lot.level} ${lot.lot} ${lot.mean} ${lot.sd}`}
+          key={`${test} ${analyzer} ${lot.level} ${lot.lot} ${lot.mean} ${lot.sd}`}
           test={test}
+          analyzer={analyzer}
           lot={lot}
           onSaved={onSaved}
         />
@@ -35,7 +37,12 @@ function source({ assigned, mean, results }: Lot) {
 
 const short = (value: number | null) => (value === null ? '' : String(Number(value.toPrecision(5))))
 
-function TargetForm({ test, lot, onSaved }: { test: string; lot: Lot; onSaved: () => void }) {
+function TargetForm({ test, analyzer, lot, onSaved }: {
+  test: string
+  analyzer: string
+  lot: Lot
+  onSaved: () => void
+}) {
   const [mean, setMean] = useState(short(lot.mean))
   const [sd, setSd] = useState(short(lot.sd))
   const [error, setError] = useState('')
@@ -46,7 +53,8 @@ function TargetForm({ test, lot, onSaved }: { test: string; lot: Lot; onSaved: (
 
   function save(event: FormEvent) {
     event.preventDefault()
-    void run(setTarget(test, { level: lot.level, lot: lot.lot, mean: Number(mean), sd: Number(sd) }))
+    const target = { analyzer, level: lot.level, lot: lot.lot, mean: Number(mean), sd: Number(sd) }
+    void run(setTarget(test, target))
   }
 
   return (
@@ -71,7 +79,7 @@ function TargetForm({ test, lot, onSaved }: { test: string; lot: Lot; onSaved: (
       </label>
       <button className="solid">Save</button>
       {lot.assigned && (
-        <button type="button" className="link" onClick={() => void run(clearTarget(test, lot))}>
+        <button type="button" className="link" onClick={() => void run(clearTarget(test, analyzer, lot))}>
           Use the first 20 results
         </button>
       )}

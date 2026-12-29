@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getRuns, uploadResults } from './api'
 import type { Review, TestList } from './api'
+import Analyzers from './Analyzers'
 import ControlChart from './ControlChart'
 import ProblemList from './ProblemList'
 import Targets from './Targets'
@@ -17,13 +18,16 @@ export default function ReviewPage({ list, test, onTest, onUploaded }: Props) {
   const [review, setReview] = useState<Review | null>(null)
   const [message, setMessage] = useState('')
 
+  const [picked, setPicked] = useState('')
+  const names = list.analyzers[test] ?? []
+  const analyzer = names.includes(picked) ? picked : (names[0] ?? '')
   const [saves, setSaves] = useState(0)
   const reload = () => setSaves((n) => n + 1)
 
   useEffect(() => {
     if (!test) return
     let current = true
-    getRuns(test, rules)
+    getRuns(test, analyzer, rules)
       .then((found) => {
         if (current) setReview(found)
       })
@@ -31,7 +35,7 @@ export default function ReviewPage({ list, test, onTest, onUploaded }: Props) {
     return () => {
       current = false
     }
-  }, [test, rules, list, saves])
+  }, [test, analyzer, rules, list, saves])
 
   async function onFile(file: File | undefined) {
     if (!file) return
@@ -63,6 +67,18 @@ export default function ReviewPage({ list, test, onTest, onUploaded }: Props) {
             ))}
           </select>
         </label>
+        {names.length > 1 && (
+          <label>
+            Analyzer
+            <select value={analyzer} onChange={(e) => setPicked(e.target.value)}>
+              {names.map((name) => (
+                <option key={name} value={name}>
+                  {name || 'No name'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="file">
           Add results
           <input
@@ -126,15 +142,22 @@ export default function ReviewPage({ list, test, onTest, onUploaded }: Props) {
               ))}
             </div>
           </details>
-          <Targets test={review.test} lots={review.lots} onSaved={reload} />
+          <Targets
+            test={review.test}
+            analyzer={review.analyzer}
+            lots={review.lots}
+            onSaved={reload}
+          />
 
           <ProblemList
-            key={review.test}
+            key={`${review.test} ${review.analyzer}`}
             test={review.test}
+            analyzer={review.analyzer}
             problems={review.problems}
             rules={list.rules}
             onSaved={reload}
           />
+          {names.length > 1 && <Analyzers key={`compare ${test}`} test={test} list={list} />}
           <p>
             Download all tests: <a href="/api/problems.csv">problems and fixes</a>,{' '}
             <a href="/api/monthly.csv">monthly summary</a>

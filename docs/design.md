@@ -21,6 +21,8 @@ Check results. Import a CSV of control results. Each result becomes a z-score: h
 
 Close problems. Bad runs in a row are one problem. It stays open until someone writes down what was wrong, what they did and their initials. US rules ask labs to document corrective actions [13], so all of it can be downloaded as a CSV.
 
+Compare analyzers. US rules ask a lab that runs one test on several instruments to compare them twice a year [14]. The app shows the CV of each analyzer and how far their means are apart on a lot they all measured. Each analyzer has its own targets, rules history and problems.
+
 Choose rules. Enter the allowable error, CV and bias of a test, and how many patients are tested between control runs. The app compares 21 options (7 rule sets, each with 2, 3 or 4 controls) and names the cheapest one that is good enough.
 
 Watch patient averages. Upload past patient results of one test and an error to notice. The app compares 15 ways to average them and says how many results would pass before that error is noticed.
@@ -105,6 +107,7 @@ The rules are also written twice, once to be easy to read for real data and once
 - All results in it are made up. I have not tested it with data from a real lab.
 - The answer and the number of patients per run are based on shifts in the average. Growing spread is only shown.
 - It can't follow an old and a new lot of the same level measured at the same minute.
+- Control material can act differently from patient samples. A difference between analyzers on controls has to be confirmed with patient samples run on both.
 - There are no accounts, so initials are only what someone typed.
 - It cannot know the bias. That has to come from proficiency testing or a peer group.
 - US rules ask for two control levels per quantitative test [11], so plans with one control are left out.
@@ -113,7 +116,6 @@ The rules are also written twice, once to be easy to read for real data and once
 ## What could come next
 
 - Combine controls and patient averages in one plan, so a lab could see if it can run fewer controls.
-- Compare several analyzers that run the same test.
 
 ## Sources
 
@@ -130,3 +132,4 @@ The rules are also written twice, once to be easy to read for real data and once
 11. [42 CFR 493.1256(d)(3)(i)](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-493/subpart-K/subject-group-ECFRc96daead380f6ed/section-493.1256)
 12. Lukić V, Ignjatović S. [Optimizing moving average control procedures for small-volume laboratories](https://pmc.ncbi.nlm.nih.gov/articles/PMC6784424). Biochemia Medica 2019;29(3):030710.
 13. [42 CFR 493.1282](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-493/subpart-K/subject-group-ECFRc96daead380f6ed/section-493.1282)
+14. [42 CFR 493.1281](https://codes.findlaw.com/cfr/title-42-public-health/cfr-sect-42-493-1281/)

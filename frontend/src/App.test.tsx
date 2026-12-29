@@ -6,6 +6,7 @@ import { hardestLevel } from './PlanPage'
 
 const LIST = {
   tests: ['Glucose', 'Sodium'],
+  analyzers: { Glucose: ['Main', 'Backup'], Sodium: [''] },
   rules: { '1-3s': 'One control is more than 3 SD from its mean', '10x': 'Ten in a row' },
   default_rules: ['1-3s', '10x'],
   demo: true,
@@ -23,6 +24,7 @@ const lot = (level: number, name: string, mean: number | null) => ({
 })
 const REVIEW = {
   test: 'Glucose',
+  analyzer: 'Main',
   rules: ['1-3s'],
   levels: [
     { level: 1, mean: 95, cv: 1, allowable: 8 },
@@ -49,6 +51,13 @@ const REVIEW = {
     { first: BAD_RUN, last: BAD_RUN.measured_at, runs: 1, rules: ['1-3s'], cause: 'random', fix: null },
   ],
 }
+const onAnalyzer = (analyzer: string, level: number, cv: number, difference: number) => ({
+  analyzer, level, cv, difference, mean: 95, allowable: 8, lot: 'A', lot_mean: 95,
+})
+const ANALYZERS = [
+  onAnalyzer('Main', 1, 1, -0.7), onAnalyzer('Backup', 1, 1.4, 0.7),
+  onAnalyzer('Main', 2, 1, -1), onAnalyzer('Backup', 2, 2, 1),
+]
 const option = (rules: string, controls: number, good_enough: boolean) => ({
   rules, controls, false_rejects: 0.01, detection: 0.9, spread_detection: 0.42, largest_run: 1000, good_enough,
   fails: good_enough ? [] : ['false alarms'],
@@ -89,6 +98,7 @@ beforeEach(() => {
       Promise.resolve(new Response(JSON.stringify(body), { status }))
     if (url === '/api/tests') return answer(LIST)
     if (url.startsWith('/api/plan')) return answer(plan.body, plan.status)
+    if (url.endsWith('/analyzers')) return answer(ANALYZERS)
     if (url === '/api/power') return answer(POWER)
     if (url === '/api/results') return answer({ detail: 'Line 3: level and value must be numbers' }, 422)
     if (url.startsWith('/api/patients')) return answer(WATCH)
@@ -115,10 +125,10 @@ test('an open problem says what broke and can be closed with a note', async () =
   expect(sent).toEqual([
     {
       url: '/api/tests/Glucose/fixes',
-      body: { measured_at: '2026-01-06 07:30', cause: 'Bubble', action: 'Reran', initials: 'FL' },
+      body: { analyzer: 'Main', measured_at: '2026-01-06 07:30', cause: 'Bubble', action: 'Reran', initials: 'FL' },
     },
   ])
-  expect(calls.at(-1)).toContain('/api/tests/Glucose/runs')
+  expect(calls.filter((c) => c.includes('/api/tests/Glucose/runs'))).toHaveLength(2)
 })
 
 test('closed problems show who fixed them', async () => {
@@ -138,7 +148,7 @@ test('a lab can enter its own target', async () => {
   await userEvent.click(within(form).getByText('Save'))
   expect(sent[0]).toEqual({
     url: '/api/tests/Glucose/targets',
-    body: { level: 2, lot: 'B', mean: 250, sd: 2.5 },
+    body: { analyzer: 'Main', level: 2, lot: 'B', mean: 250, sd: 2.5 },
   })
 })
 
@@ -156,9 +166,19 @@ test('turning a rule off asks for a new check, but one rule always stays on', as
   render(<App />)
   await screen.findByText('1 problem needs attention.')
   await userEvent.click(screen.getByRole('checkbox', { name: '10x', hidden: true }))
-  expect(calls.at(-1)).toBe('/api/tests/Glucose/runs?rules=1-3s')
+  expect(calls.at(-1)).toBe('/api/tests/Glucose/runs?analyzer=Main&rules=1-3s')
   await userEvent.click(screen.getByRole('checkbox', { name: '1-3s', hidden: true }))
   expect((screen.getByRole('checkbox', { name: '1-3s', hidden: true }) as HTMLInputElement).checked).toBe(true)
+})
+
+test('two analyzers can be switched between and compared', async () => {
+  render(<App />)
+  expect(await screen.findByText(/Level 2, lot A: up to 2.0% apart. The allowable error is 8.0%/)).toBeTruthy()
+  await userEvent.selectOptions(screen.getByLabelText('Analyzer'), 'Backup')
+  expect(calls.at(-1)).toContain('/api/tests/Glucose/runs?analyzer=Backup')
+  await userEvent.selectOptions(screen.getByLabelText('Test'), 'Sodium')
+  expect(screen.queryByLabelText('Analyzer')).toBeNull()
+  expect(calls.some((c) => c.startsWith('/api/tests/Sodium/runs?analyzer=&'))).toBe(true)
 })
 
 test('a bad file shows the line that is wrong', async () => {
@@ -173,6 +193,7 @@ test('the plan starts from the harder level and names one option', async () => {
   render(<App />)
   await userEvent.click(await screen.findByRole('button', { name: 'Choose rules' }))
   expect(await screen.findByText('Use 1-3s with 3 controls per run.')).toBeTruthy()
+  expect(screen.getByText(/start from level 2 on Backup, the hardest one/)).toBeTruthy()
   expect(screen.getByText(/SD grows 2.42 times/)).toBeTruthy()
   expect(screen.getAllByText('42%')).toHaveLength(2)
   expect(screen.getByText('No, too many false alarms')).toBeTruthy()

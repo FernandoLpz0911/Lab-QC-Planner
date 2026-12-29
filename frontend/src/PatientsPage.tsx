@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getRuns, getWatch } from './api'
+import { getAnalyzers, getWatch } from './api'
 import type { Watch } from './api'
 import { hardestLevel } from './PlanPage'
 
@@ -19,8 +19,8 @@ export default function PatientsPage({ tests, test, onTest, demo }: {
   useEffect(() => {
     if (!test) return
     let current = true
-    getRuns(test, ['1-3s'])
-      .then(({ levels }) => {
+    getAnalyzers(test)
+      .then((levels) => {
         if (current) setAllowable(String(hardestLevel(levels)?.allowable ?? ''))
       })
       .catch((e: Error) => current && setProblem(e.message))

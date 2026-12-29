@@ -15,7 +15,7 @@ from pydantic import BaseModel, StringConstraints
 
 from labqc import patients, planner, store
 from labqc.demo import FIX, TESTS, demo_csv, demo_patients
-from labqc.review import DEFAULT_RULES, all_problems, review
+from labqc.review import DEFAULT_RULES, all_problems, compare_analyzers, review
 from labqc.rules import RULES, parse_rules
 
 MAX_UPLOAD = 5 * 1024 * 1024
@@ -52,6 +52,7 @@ Initials = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 
 
 class Fix(BaseModel):
+    analyzer: str = ""
     measured_at: str
     cause: Text
     action: Text
@@ -59,6 +60,7 @@ class Fix(BaseModel):
 
 
 class Target(BaseModel):
+    analyzer: str = ""
     level: int
     lot: str
     mean: float
@@ -67,8 +69,10 @@ class Target(BaseModel):
 
 @app.get("/api/tests")
 def list_tests(conn: Database) -> dict:
+    tests = store.test_names(conn)
     return {
-        "tests": store.test_names(conn),
+        "tests": tests,
+        "analyzers": {test: store.analyzers(conn, test) for test in tests},
         "rules": RULES,
         "default_rules": DEFAULT_RULES,
         "demo": not os.environ.get("LABQC_DB"),
@@ -76,9 +80,11 @@ def list_tests(conn: Database) -> dict:
 
 
 @app.get("/api/tests/{test}/runs")
-def test_runs(conn: Database, test: str, rules: str = "/".join(DEFAULT_RULES)) -> dict:
+def test_runs(
+    conn: Database, test: str, analyzer: str = "", rules: str = "/".join(DEFAULT_RULES)
+) -> dict:
     try:
-        found = review(conn, test, parse_rules(rules))
+        found = review(conn, test, parse_rules(rules), analyzer)
     except ValueError as problem:
         raise HTTPException(422, str(problem)) from None
     if not found["runs"]:
@@ -86,10 +92,16 @@ def test_runs(conn: Database, test: str, rules: str = "/".join(DEFAULT_RULES)) -
     return found
 
 
+@app.get("/api/tests/{test}/analyzers")
+def test_analyzers(conn: Database, test: str) -> list[dict]:
+    """How steady each analyzer is, and how far they are apart."""
+    return compare_analyzers(conn, test)
+
+
 @app.post("/api/tests/{test}/fixes", status_code=201)
 def add_fix(conn: Database, test: str, fix: Fix) -> dict:
     """Write down what was wrong with a run and what was done about it."""
-    if all(r["measured_at"] != fix.measured_at for r in store.results(conn, test)):
+    if all(r["measured_at"] != fix.measured_at for r in store.results(conn, test, fix.analyzer)):
         raise HTTPException(404, f"{test} has no run at {fix.measured_at}")
     try:
         store.add_fix(conn, test, **fix.model_dump())
@@ -108,8 +120,8 @@ def set_target(conn: Database, test: str, target: Target) -> dict:
 
 
 @app.delete("/api/tests/{test}/targets", status_code=204)
-def clear_target(conn: Database, test: str, level: int, lot: str) -> None:
-    store.clear_target(conn, test, level, lot)
+def clear_target(conn: Database, test: str, level: int, lot: str, analyzer: str = "") -> None:
+    store.clear_target(conn, test, level, lot, analyzer)
 
 
 def _read_upload(file: UploadFile) -> str:

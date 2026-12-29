@@ -58,13 +58,14 @@ def _check(args) -> int:
             store.set_target(conn, **target)
     store.save_results(conn, store.read_csv(args.path.read_text(encoding="utf-8-sig")))
     rejected = problems = 0
-    for test in store.test_names(conn):
-        found = review(conn, test, rules)
+    for test, analyzer in store.pairs(conn):
+        found = review(conn, test, rules, analyzer)
+        name = f"{test}, {analyzer}" if analyzer else test
         for run in found["runs"]:
             if run["broken"]:
                 rejected += 1
                 broken = ", ".join(b["rule"] for b in run["broken"])
-                print(f"{run['measured_at']}  {test}  {broken}")
+                print(f"{run['measured_at']}  {name}  {broken}")
         problems += len(found["problems"])
     print(f"{rejected} runs rejected, {problems} separate problems")
     return 1 if rejected else 0

@@ -31,14 +31,14 @@ def split_runs(rows: Iterable[dict]) -> Iterator[list[dict]]:
         yield run
 
 
-def review(conn: sqlite3.Connection, test: str, rules=DEFAULT_RULES) -> dict:
-    """Every run of a test with the rules it breaks, and the problems those runs add up to.
+def review(conn: sqlite3.Connection, test: str, rules=DEFAULT_RULES, analyzer: str = "") -> dict:
+    """Every run of a test on one analyzer, the rules it breaks, and the problems that adds up to.
 
     Earlier runs stop counting when a control gets a new lot, and after a run that someone wrote
     down a fix for. Results are only judged once their lot has a target.
     """
-    rows = store.results(conn, test)
-    fixes = store.fixes(conn, test)
+    rows = store.results(conn, test, analyzer)
+    fixes = store.fixes(conn, test, analyzer)
     runs, problems = [], []
     problem: dict | None = None
     history: list[dict[int, float]] = []
@@ -84,6 +84,7 @@ def review(conn: sqlite3.Connection, test: str, rules=DEFAULT_RULES) -> dict:
         history = [] if fix else [*history[-9:], z]
     return {
         "test": test,
+        "analyzer": analyzer,
         "rules": list(rules),
         "levels": levels(test, rows),
         "lots": _lots(rows),
@@ -118,14 +119,15 @@ def _lots(rows: Iterable[dict]) -> list[dict]:
 
 
 def all_problems(conn: sqlite3.Connection, rules=DEFAULT_RULES) -> list[dict]:
-    """One flat row per problem, for all tests."""
+    """One flat row per problem, for all tests and analyzers."""
     out = []
-    for test in store.test_names(conn):
-        for p in review(conn, test, rules)["problems"]:
+    for test, analyzer in store.pairs(conn):
+        for p in review(conn, test, rules, analyzer)["problems"]:
             fix = p["fix"] or {}
             out.append(
                 {
                     "test": test,
+                    "analyzer": analyzer,
                     "first_run": p["first"]["measured_at"],
                     "last_run": p["last"],
                     "runs": p["runs"],
@@ -164,3 +166,46 @@ def levels(test: str, rows: Iterable[dict]) -> list[dict]:
             }
         )
     return out
+
+
+def compare_analyzers(conn: sqlite3.Connection, test: str) -> list[dict]:
+    """The spread of each level on each analyzer, and how far the analyzers are apart.
+
+    Only results from the same lot can be compared, because every lot has its own true value. So
+    this uses the newest lot that at least two analyzers measured.
+    """
+    rows = {name: store.results(conn, test, name) for name in store.analyzers(conn, test)}
+    out = [
+        {"analyzer": name, **level, "lot": None, "lot_mean": None, "difference": None}
+        for name, found in rows.items()
+        for level in levels(test, found)
+    ]
+    for level in {entry["level"] for entry in out}:
+        lot, means = _shared_lot(rows, level)
+        middle = sum(means.values()) / len(means) if means else 0
+        for entry in out:
+            if entry["level"] == level and entry["analyzer"] in means and middle > 0:
+                mean = means[entry["analyzer"]]
+                entry |= {
+                    "lot": lot,
+                    "lot_mean": round(mean, 3),
+                    "difference": round(100 * (mean - middle) / middle, 2),
+                }
+    return sorted(out, key=lambda entry: entry["level"])
+
+
+def _shared_lot(rows: dict[str, list[dict]], level: int) -> tuple[str, dict[str, float]]:
+    """The newest lot of a level on two or more analyzers, and its mean on each of them."""
+    values: dict[str, dict[str, list[float]]] = {}
+    last: dict[str, str] = {}
+    for name, found in rows.items():
+        for row in found:
+            if row["level"] == level:
+                lot = row["lot"]
+                values.setdefault(lot, {}).setdefault(name, []).append(row["value"])
+                last[lot] = max(last.get(lot, ""), row["measured_at"])
+    shared = [lot for lot, by_name in values.items() if len(by_name) > 1]
+    if not shared:
+        return "", {}
+    newest = max(shared, key=lambda lot: last[lot])
+    return newest, {name: sum(v) / len(v) for name, v in values[newest].items()}
