@@ -45,3 +45,10 @@ def test_allowable_error_uses_the_wider_limit():
     assert allowable_error("Glucose", 50) == 12  # 6 mg/dL is wider than 8%
     assert allowable_error("Sodium", 160) == pytest.approx(2.5)
     assert allowable_error("Something else", 10) is None
+
+
+def test_each_option_says_why_it_fails():
+    fails = {(o.rules, o.controls): o.fails for o in plan(10, 2, 2, 100).options}
+    assert fails["1-2s", 4] == ("false alarms",)
+    assert "shift" in fails["1-3s", 2]
+    assert fails["1-3s/2-2s/R-4s/4-1s", 4] == ()

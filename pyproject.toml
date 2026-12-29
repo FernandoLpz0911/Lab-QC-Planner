@@ -19,7 +19,7 @@ labqc = "labqc.cli:main"
 packages = ["labqc", "labqc.data"]
 
 [tool.setuptools.package-data]
-labqc = ["schema.sql"]
+labqc = ["migrations/*.sql"]
 "labqc.data" = ["*.json"]
 
 [tool.ruff]

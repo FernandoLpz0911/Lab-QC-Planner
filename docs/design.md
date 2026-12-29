@@ -19,6 +19,8 @@ These fit together. A 2 SD limit rejects about 9% of good runs with two controls
 
 Check results. Import a CSV of control results. Each result becomes a z-score: how many SDs it is from its target. The app draws a Levey-Jennings chart per control level, marks the runs that break a rule, and says whether it looks like random error or a shift.
 
+Close problems. Bad runs in a row are one problem. It stays open until someone writes down what was wrong, what they did and their initials. US rules ask labs to document corrective actions [13], so all of it can be downloaded as a CSV.
+
 Choose rules. Enter the allowable error, CV and bias of a test, and how many patients are tested between control runs. The app compares 21 options (7 rule sets, each with 2, 3 or 4 controls) and names the cheapest one that is good enough.
 
 Watch patient averages. Upload past patient results of one test and an error to notice. The app compares 15 ways to average them and says how many results would pass before that error is noticed.
@@ -35,7 +37,7 @@ They come from the multirule procedure Westgard and others published in 1981, as
 - 4-1s: four in a row are more than 1 SD out on the same side.
 - 10x: ten in a row are on the same side of the mean.
 
-After a rejected run the history starts over, because the lab is supposed to fix the problem first. A new lot of control material also starts over.
+After a rejected run the simulation starts the history over, because the lab is supposed to fix the problem first. With real results the app does not assume that. Old runs keep counting until someone writes down a fix, so a shift that nobody fixed keeps being reported. A new lot of control material also starts over.
 
 ## How the planner decides
 
@@ -43,7 +45,7 @@ After a rejected run the history starts over, because the lab is supposed to fix
 2. The critical shift is sigma - 1.65 [5]. If the test moves by that much, 5% of patient results are outside the allowable error.
 3. An option is good enough when it rejects at most 5% of good runs and catches the critical shift at least 90% of the time in the first run [6].
 4. It must also allow the number of patients the lab wants between control runs. The limit is one wrong result expected to stay reported, for the worst size of shift. This is Parvin's MaxE(Nuf) idea [7][8].
-5. Of the good ones, the planner picks the fewest controls, then the fewest false alarms.
+5. Of the good ones, the planner picks the fewest controls, then the fewest false alarms. For the others it says which of these limits they miss.
 
 Results can also spread out instead of shifting. The critical spread is sigma / 1.65, the number of times larger the SD may get [5]. The planner shows how often each option catches it, but does not require 90%. Rules catch this less often: Westgard reports about 43% to 73% with four controls for the cholesterol example below [6], and at sigma 4 none of the 21 options here reaches 90%.
 
@@ -92,6 +94,9 @@ The rules are also written twice, once to be easy to read for real data and once
 - A bad import changes nothing. Every row is checked first, and the error names the line. Two different results for one level at one time are refused, because the app could only keep one.
 - A run is every level measured within 30 minutes. Analyzers often write the levels a few minutes apart, and rules like R-4s need them together.
 - Targets come from the first 20 results of a lot unless the lab gives its own. Those 20 are also checked against the target they set, which mostly finds large outliers.
+- A saved fix can't be edited. It is a record of what someone said at the time.
+- Every request opens its own database connection. With one shared connection, uploads at the same time could mix and lose rows. A test sends six at once.
+- The database keeps a version number, and each change to its tables is a numbered file in `labqc/migrations`. An older file is updated when the app opens it.
 - Allowable errors start from the CLIA limits in force since January 2025 [10]. A lab can type its own.
 
 ## What it does not do
@@ -100,6 +105,7 @@ The rules are also written twice, once to be easy to read for real data and once
 - All results in it are made up. I have not tested it with data from a real lab.
 - The answer and the number of patients per run are based on shifts in the average. Growing spread is only shown.
 - It can't follow an old and a new lot of the same level measured at the same minute.
+- There are no accounts, so initials are only what someone typed.
 - It cannot know the bias. That has to come from proficiency testing or a peer group.
 - US rules ask for two control levels per quantitative test [11], so plans with one control are left out.
 - It assumes results follow a normal distribution.
@@ -123,3 +129,4 @@ The rules are also written twice, once to be easy to read for real data and once
 10. Westgard QC, [2024 CLIA requirements](https://westgard.com/2024-clia-requirements.htm)
 11. [42 CFR 493.1256(d)(3)(i)](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-493/subpart-K/subject-group-ECFRc96daead380f6ed/section-493.1256)
 12. Lukić V, Ignjatović S. [Optimizing moving average control procedures for small-volume laboratories](https://pmc.ncbi.nlm.nih.gov/articles/PMC6784424). Biochemia Medica 2019;29(3):030710.
+13. [42 CFR 493.1282](https://www.ecfr.gov/current/title-42/chapter-IV/subchapter-G/part-493/subpart-K/subject-group-ECFRc96daead380f6ed/section-493.1282)

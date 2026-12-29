@@ -19,6 +19,9 @@ def main(argv: list[str] | None = None) -> int:
 
     check = commands.add_parser("check", help="list the runs in a CSV file that break a rule")
     check.add_argument("path", type=Path)
+    check.add_argument(
+        "--targets", type=Path, help="CSV with test, level, lot, mean and sd for each lot"
+    )
     check.add_argument("--rules", default="/".join(DEFAULT_RULES))
 
     plan = commands.add_parser("plan", help="compare rule sets for a test (errors in percent)")
@@ -50,15 +53,20 @@ def _check(args) -> int:
     """Exit with 1 when a run was rejected, so scripts can react to it."""
     rules = parse_rules(args.rules)
     conn = store.connect(":memory:")
+    if args.targets:
+        for target in store.read_targets(args.targets.read_text(encoding="utf-8-sig")):
+            store.set_target(conn, **target)
     store.save_results(conn, store.read_csv(args.path.read_text(encoding="utf-8-sig")))
-    rejected = 0
+    rejected = problems = 0
     for test in store.test_names(conn):
-        for run in review(conn, test, rules)["runs"]:
+        found = review(conn, test, rules)
+        for run in found["runs"]:
             if run["broken"]:
                 rejected += 1
                 broken = ", ".join(b["rule"] for b in run["broken"])
-                print(f"{run['measured_at']}  {test}  {broken}  likely {run['cause']} error")
-    print(f"{rejected} runs rejected")
+                print(f"{run['measured_at']}  {test}  {broken}")
+        problems += len(found["problems"])
+    print(f"{rejected} runs rejected, {problems} separate problems")
     return 1 if rejected else 0
 
 

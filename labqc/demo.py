@@ -21,6 +21,14 @@ SHIFT = ("Potassium", range(75, 83), 2.4)  # both levels move up by 2.4 SD
 NOISE = ("Creatinine", range(90, 101), 2.5)  # the spread grows 2.5 times
 NEW_LOT = ("Glucose", 80)  # a new lot of control material, with a slightly different mean
 
+FIX = {
+    "test": OUTLIER[0],
+    "measured_at": (START + timedelta(days=OUTLIER[1])).isoformat(" ", "minutes"),
+    "cause": "The control vial was left out of the fridge",
+    "action": "Opened a new vial and ran both controls again",
+    "initials": "AB",
+}
+
 
 def demo_csv(seed: int = 7) -> str:
     rng = np.random.default_rng(seed)

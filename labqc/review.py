@@ -32,15 +32,18 @@ def split_runs(rows: Iterable[dict]) -> Iterator[list[dict]]:
 
 
 def review(conn: sqlite3.Connection, test: str, rules=DEFAULT_RULES) -> dict:
-    """Every run of a test with the rules it breaks.
+    """Every run of a test with the rules it breaks, and the problems those runs add up to.
 
-    A new lot of either control starts a new
-    history. Results are only judged once their lot has a target.
+    Earlier runs stop counting when a control gets a new lot, and after a run that someone wrote
+    down a fix for. Results are only judged once their lot has a target.
     """
-    runs = []
+    rows = store.results(conn, test)
+    fixes = store.fixes(conn, test)
+    runs, problems = [], []
+    problem: dict | None = None
     history: list[dict[int, float]] = []
     lots: dict[int, str] = {}
-    for group in split_runs(store.results(conn, test)):
+    for group in split_runs(rows):
         controls = []
         z = {}
         for row in sorted(group, key=lambda r: r["level"]):
@@ -59,25 +62,89 @@ def review(conn: sqlite3.Connection, test: str, rules=DEFAULT_RULES) -> dict:
                 }
             )
         violations = check_run(z, history, rules)
-        history = [] if violations else [*history[-9:], z]
-        runs.append(
-            {
-                "measured_at": group[0]["measured_at"],
-                "controls": controls,
-                "broken": [{"rule": v.rule, "levels": list(v.levels)} for v in violations],
-                "cause": likely_cause(violations),
-            }
+        run = {
+            "measured_at": group[0]["measured_at"],
+            "controls": controls,
+            "broken": [{"rule": v.rule, "levels": list(v.levels)} for v in violations],
+        }
+        runs.append(run)
+
+        fix = next((fixes[r["measured_at"]] for r in group if r["measured_at"] in fixes), None)
+        if violations or fix:
+            if problem is None:
+                problem = {"first": run, "runs": 0, "violations": []}
+                problems.append(problem)
+            problem["runs"] += 1
+            problem["last"] = run["measured_at"]
+            problem["violations"] += violations
+            problem["fix"] = fix
+        # A run that passes or a fix ends the problem. The next bad run is a new one.
+        if fix or not violations:
+            problem = None
+        history = [] if fix else [*history[-9:], z]
+    return {
+        "test": test,
+        "rules": list(rules),
+        "levels": levels(test, rows),
+        "lots": _lots(rows),
+        "runs": runs,
+        "problems": [_describe(p, rules) for p in problems],
+    }
+
+
+def _describe(problem: dict, rules: Iterable[str]) -> dict:
+    violations = problem.pop("violations")
+    broken = {v.rule for v in violations}
+    return {
+        **problem,
+        "rules": [rule for rule in rules if rule in broken],
+        "cause": likely_cause(violations),
+    }
+
+
+def _lots(rows: Iterable[dict]) -> list[dict]:
+    """Each lot of control material with its target, newest first within a level."""
+    lots: dict[tuple, dict] = {}
+    for row in rows:
+        lot = lots.setdefault(
+            (row["level"], row["lot"]),
+            {k: row[k] for k in ("level", "lot", "mean", "sd")}
+            | {"assigned": bool(row["assigned"]), "results": 0},
         )
-    return {"test": test, "rules": list(rules), "levels": levels(conn, test), "runs": runs}
+        lot["results"] += 1
+        lot["last"] = row["measured_at"]
+    newest = sorted(lots.values(), key=lambda lot: lot["last"], reverse=True)
+    return sorted(newest, key=lambda lot: lot["level"])
 
 
-def levels(conn: sqlite3.Connection, test: str) -> list[dict]:
+def all_problems(conn: sqlite3.Connection, rules=DEFAULT_RULES) -> list[dict]:
+    """One flat row per problem, for all tests."""
+    out = []
+    for test in store.test_names(conn):
+        for p in review(conn, test, rules)["problems"]:
+            fix = p["fix"] or {}
+            out.append(
+                {
+                    "test": test,
+                    "first_run": p["first"]["measured_at"],
+                    "last_run": p["last"],
+                    "runs": p["runs"],
+                    "rules": " ".join(p["rules"]),
+                    "likely_error": p["cause"],
+                    "status": "closed" if fix else "open",
+                    **{k: fix.get(k, "") for k in ("cause", "action", "initials", "fixed_at")},
+                }
+            )
+    return out
+
+
+def levels(test: str, rows: Iterable[dict]) -> list[dict]:
     """The spread of each control level, taken over all lots around each lot's own mean.
 
     Rejected runs are included. Leaving them out would make the test look steadier than it is.
     """
     out = []
-    rows = sorted(store.results(conn, test), key=lambda r: r["level"])
+    rows = sorted(rows, key=lambda r: r["level"])
     for level, group in groupby(rows, key=lambda r: r["level"]):
         by_lot: dict[str, list[float]] = {}
         for row in group:

@@ -16,7 +16,6 @@ export interface Run {
   measured_at: string
   controls: Control[]
   broken: { rule: string; levels: number[] }[]
-  cause: string
 }
 
 export interface Level {
@@ -26,11 +25,40 @@ export interface Level {
   allowable: number | null
 }
 
+/** One lot of control material and what it is judged against. */
+export interface Lot {
+  level: number
+  lot: string
+  mean: number | null
+  sd: number | null
+  assigned: boolean
+  results: number
+}
+
+export interface Fix {
+  cause: string
+  action: string
+  initials: string
+  fixed_at: string
+}
+
+/** Bad runs in a row, up to the first good one or the run someone wrote a fix for. */
+export interface Problem {
+  first: Run
+  last: string
+  runs: number
+  rules: string[]
+  cause: string
+  fix: Fix | null
+}
+
 export interface Review {
   test: string
   rules: string[]
   levels: Level[]
+  lots: Lot[]
   runs: Run[]
+  problems: Problem[]
 }
 
 export interface Option {
@@ -40,6 +68,7 @@ export interface Option {
   detection: number
   spread_detection: number
   largest_run: number
+  fails: ('false alarms' | 'shift' | 'patients')[]
   good_enough: boolean
 }
 
@@ -78,6 +107,7 @@ export interface Watch {
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
+  if (response.status === 204) return undefined as T
   if (response.ok) return response.json()
   const body = await response.json().catch(() => null)
   throw new Error(
@@ -90,6 +120,27 @@ export const getTests = () => request<TestList>('/tests')
 export const getRuns = (test: string, rules: string[]) =>
   request<Review>(
     `/tests/${encodeURIComponent(test)}/runs?${new URLSearchParams({ rules: rules.join('/') })}`,
+  )
+
+const sendJson = (path: string, method: string, body: object) =>
+  request<unknown>(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+export const addFix = (test: string, fix: Omit<Fix, 'fixed_at'> & { measured_at: string }) =>
+  sendJson(`/tests/${encodeURIComponent(test)}/fixes`, 'POST', fix)
+
+export const setTarget = (
+  test: string,
+  target: { level: number; lot: string; mean: number; sd: number },
+) => sendJson(`/tests/${encodeURIComponent(test)}/targets`, 'PUT', target)
+
+export const clearTarget = (test: string, { level, lot }: Lot) =>
+  request<void>(
+    `/tests/${encodeURIComponent(test)}/targets?${new URLSearchParams({ level: String(level), lot })}`,
+    { method: 'DELETE' },
   )
 
 export const getPlan = (inputs: Record<string, string>) =>

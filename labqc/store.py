@@ -1,17 +1,22 @@
-"""Reading control results from CSV files and keeping them in SQLite."""
+"""Reading results and targets from CSV files and keeping them in SQLite."""
 
 import csv
 import io
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from math import isfinite
 from pathlib import Path
 from statistics import mean, stdev
 
-SCHEMA = (Path(__file__).parent / "schema.sql").read_text()
+MIGRATIONS = [p.read_text() for p in sorted((Path(__file__).parent / "migrations").glob("*.sql"))]
 COLUMNS = ("test", "level", "lot", "measured_at", "value")
+TARGET_COLUMNS = ("test", "level", "lot", "mean", "sd")
 BASELINE_RESULTS = 20
+
+
+class AlreadyFixed(ValueError):
+    """Someone already wrote down what they did about this run."""
 
 
 class ImportProblem(ValueError):
@@ -21,30 +26,55 @@ class ImportProblem(ValueError):
 def connect(path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.executescript(SCHEMA)
+    _migrate(conn)
     return conn
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Run the migrations this database has not had yet."""
+
+    def version() -> int:
+        return conn.execute("PRAGMA user_version").fetchone()[0]
+
+    if version() == len(MIGRATIONS):
+        return
+    with conn:
+        # Two programs can open a new database at once, so check again after locking it.
+        conn.execute("BEGIN IMMEDIATE")
+        for number, script in enumerate(MIGRATIONS[version() :], start=version() + 1):
+            for statement in script.split(";"):
+                conn.execute(statement)
+            conn.execute(f"PRAGMA user_version = {number}")
+
+
 def read_csv(text: str) -> list[dict]:
+    return _read_rows(text, COLUMNS, _parse_result)
+
+
+def read_targets(text: str) -> list[dict]:
+    return _read_rows(text, TARGET_COLUMNS, _parse_target)
+
+
+def _read_rows(text: str, columns: Sequence[str], parse: Callable[[dict], dict]) -> list[dict]:
     """Parse and check every row before anything is saved, so a bad file changes nothing."""
     reader = csv.DictReader(io.StringIO(text.removeprefix("\ufeff")))
     names = {(name or "").strip().lower(): name for name in reader.fieldnames or []}
-    missing = [c for c in COLUMNS if c not in names]
+    missing = [c for c in columns if c not in names]
     if missing:
         raise ImportProblem(f"Missing columns: {', '.join(missing)}")
     rows = []
     for raw in reader:
-        row = {c: (raw[names[c]] or "").strip() for c in COLUMNS}
+        row = {c: (raw[names[c]] or "").strip() for c in columns}
         try:
-            rows.append(_parse_row(row))
+            if not row["test"]:
+                raise ValueError("the test name is empty")
+            rows.append(parse(row))
         except ValueError as problem:
             raise ImportProblem(f"Line {reader.line_num}: {problem}") from None
     return rows
 
 
-def _parse_row(row: dict[str, str]) -> dict:
-    if not row["test"]:
-        raise ValueError("the test name is empty")
+def _parse_result(row: dict[str, str]) -> dict:
     try:
         when = datetime.fromisoformat(row["measured_at"])
     except ValueError:
@@ -57,6 +87,21 @@ def _parse_row(row: dict[str, str]) -> dict:
         raise ValueError("value must be a number")
     measured_at = when.replace(tzinfo=None).isoformat(" ", "minutes")
     return {**row, "level": level, "value": value, "measured_at": measured_at}
+
+
+def _parse_target(row: dict[str, str]) -> dict:
+    try:
+        target = {**row, "level": int(row["level"])}
+        target |= {"mean": float(row["mean"]), "sd": float(row["sd"])}
+    except ValueError:
+        raise ValueError("level, mean and sd must be numbers") from None
+    _check_target(target["mean"], target["sd"])
+    return target
+
+
+def _check_target(target_mean: float, sd: float) -> None:
+    if not (isfinite(target_mean) and isfinite(sd) and sd > 0):
+        raise ValueError("the mean must be a number and the SD must be more than 0")
 
 
 def save_results(conn: sqlite3.Connection, rows: Sequence[dict]) -> int:
@@ -89,13 +134,22 @@ def save_results(conn: sqlite3.Connection, rows: Sequence[dict]) -> int:
 
 
 def set_target(
-    conn: sqlite3.Connection, test: str, level: int, lot: str, target_mean: float, sd: float
+    conn: sqlite3.Connection, test: str, level: int, lot: str, mean: float, sd: float
 ) -> None:
+    _check_target(mean, sd)
     with conn:
         conn.execute(
-            "INSERT OR REPLACE INTO target VALUES (?, ?, ?, ?, ?)",
-            (test, level, lot, target_mean, sd),
+            "INSERT OR REPLACE INTO target VALUES (?, ?, ?, ?, ?, 1)", (test, level, lot, mean, sd)
         )
+
+
+def clear_target(conn: sqlite3.Connection, test: str, level: int, lot: str) -> None:
+    """Forget a target the lab gave and go back to the lot's first 20 results."""
+    with conn:
+        conn.execute(
+            "DELETE FROM target WHERE test = ? AND level = ? AND lot = ?", (test, level, lot)
+        )
+        _set_missing_targets(conn)
 
 
 def _set_missing_targets(conn: sqlite3.Connection) -> None:
@@ -114,7 +168,7 @@ def _set_missing_targets(conn: sqlite3.Connection) -> None:
         ]
         if len(first) == BASELINE_RESULTS and stdev(first) > 0:
             conn.execute(
-                "INSERT INTO target VALUES (?, ?, ?, ?, ?)", (*lot, mean(first), stdev(first))
+                "INSERT INTO target VALUES (?, ?, ?, ?, ?, 0)", (*lot, mean(first), stdev(first))
             )
 
 
@@ -127,12 +181,34 @@ def results(conn: sqlite3.Connection, test: str) -> list[dict]:
     return [
         dict(r)
         for r in conn.execute(
-            "SELECT r.*, t.mean, t.sd FROM control_result AS r "
+            "SELECT r.*, t.mean, t.sd, t.assigned FROM control_result AS r "
             "LEFT JOIN target AS t USING (test, level, lot) "
             "WHERE test = ? ORDER BY measured_at, level",
             (test,),
         )
     ]
+
+
+def add_fix(
+    conn: sqlite3.Connection, test: str, measured_at: str, cause: str, action: str, initials: str
+) -> None:
+    now = datetime.now().isoformat(" ", "minutes")
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO fix VALUES (?, ?, ?, ?, ?, ?)",
+                (test, measured_at, cause, action, initials, now),
+            )
+    except sqlite3.IntegrityError:
+        raise AlreadyFixed("Someone already wrote down what they did about this run.") from None
+
+
+def fixes(conn: sqlite3.Connection, test: str) -> dict[str, dict]:
+    """What was done about each run, by the time of the run."""
+    rows = conn.execute(
+        "SELECT measured_at, cause, action, initials, fixed_at FROM fix WHERE test = ?", (test,)
+    )
+    return {r["measured_at"]: dict(r) for r in rows}
 
 
 def monthly_summary(conn: sqlite3.Connection) -> list[dict]:
