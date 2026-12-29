@@ -1,0 +1,17 @@
+{
+  "source": "CLIA proficiency testing limits in force since January 1, 2025, as listed at https://westgard.com/2024-clia-requirements.htm",
+  "tests": {
+    "Albumin": {"percent": 8},
+    "ALT": {"percent": 15, "units": 6, "unit": "U/L"},
+    "Calcium": {"units": 1.0, "unit": "mg/dL"},
+    "Chloride": {"percent": 5},
+    "Cholesterol": {"percent": 10},
+    "Creatinine": {"percent": 10, "units": 0.2, "unit": "mg/dL"},
+    "Glucose": {"percent": 8, "units": 6, "unit": "mg/dL"},
+    "Hemoglobin": {"percent": 4},
+    "Hemoglobin A1c": {"percent": 8},
+    "Potassium": {"units": 0.3, "unit": "mmol/L"},
+    "Sodium": {"units": 4, "unit": "mmol/L"},
+    "Total protein": {"percent": 8}
+  }
+}

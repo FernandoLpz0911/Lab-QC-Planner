@@ -1,0 +1,7 @@
+__pycache__/
+.venv/
+*.db
+*.egg-info/
+.coverage
+node_modules/
+frontend/dist/

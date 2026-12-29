@@ -1,0 +1,47 @@
+"""Made-up control results with known problems, for trying the app and for the tests."""
+
+import csv
+import io
+from datetime import datetime, timedelta
+
+import numpy as np
+
+DAYS = 120
+START = datetime(2026, 1, 5, 7, 30)
+
+# Test name: target mean of each level, and the CV in percent.
+TESTS = {
+    "Creatinine": ((1.0, 5.0), 2.5),
+    "Glucose": ((95.0, 250.0), 1.3),
+    "Potassium": ((4.0, 6.5), 1.1),
+    "Sodium": ((120.0, 150.0), 0.6),
+}
+OUTLIER = ("Glucose", 60)  # one bad control on one day
+SHIFT = ("Potassium", range(75, 83), 2.4)  # both levels move up by 2.4 SD
+NOISE = ("Creatinine", range(90, 101), 2.5)  # the spread grows 2.5 times
+NEW_LOT = ("Glucose", 80)  # a new lot of control material, with a slightly different mean
+
+
+def demo_csv(seed: int = 7) -> str:
+    rng = np.random.default_rng(seed)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\n")
+    writer.writerow(["test", "level", "lot", "measured_at", "value"])
+    for test, (means, cv) in TESTS.items():
+        for day in range(DAYS):
+            when = (START + timedelta(days=day)).isoformat(" ", "minutes")
+            z = rng.standard_normal(len(means))
+            if (test, day) == OUTLIER:
+                z[0] = 4.6
+            if test == SHIFT[0] and day in SHIFT[1]:
+                z += SHIFT[2]
+            if test == NOISE[0] and day in NOISE[1]:
+                z *= NOISE[2]
+            new_lot = test == NEW_LOT[0] and day >= NEW_LOT[1]
+            for level, mean in enumerate(means, start=1):
+                target = mean * (1.02 if new_lot else 1)
+                value = target * (1 + z[level - 1] * cv / 100)
+                digits = 2 if mean < 20 else 1
+                lot = "B" if new_lot else "A"
+                writer.writerow([test, level, lot, when, f"{value:.{digits}f}"])
+    return out.getvalue()
