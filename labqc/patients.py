@@ -24,6 +24,9 @@ MAX_FALSE_ALARMS = 1.0  # per 1,000 results
 MIN_RESULTS = 1000
 STARTS = 200  # places in the second half where an error is started
 HORIZON = 1000  # an error not noticed after this many results counts as missed
+# Lab results are rounded, so many land exactly on a limit. This keeps floating point error from
+# putting them on the wrong side.
+MARGIN = 1e-9
 
 
 @dataclass(frozen=True)
@@ -75,9 +78,7 @@ def averages(values: np.ndarray, window: int) -> np.ndarray:
 
 
 def outside(recent: np.ndarray, limits: tuple[float, float]) -> np.ndarray:
-    # Lab results are rounded, so averages often land exactly on a limit. The small margin keeps
-    # floating point error from turning those into alarms.
-    margin = 1e-9 * limits[1]
+    margin = MARGIN * limits[1]
     return (recent < limits[0] - margin) | (recent > limits[1] + margin)
 
 
@@ -126,7 +127,10 @@ def watch(values: np.ndarray, error: float) -> Watch:
     past, later = np.array_split(values, 2)
     options = []
     for cut in CUTS:
-        keep = tuple(np.quantile(past, [cut, 1 - cut]).tolist()) if cut else (0.0, np.inf)
+        keep = (0.0, np.inf)
+        if cut:
+            lowest, highest = np.quantile(past, [cut, 1 - cut]).tolist()
+            keep = lowest * (1 - MARGIN), highest * (1 + MARGIN)
         past_kept, later_kept = (
             half[(half >= keep[0]) & (half <= keep[1])] for half in (past, later)
         )
