@@ -12,6 +12,7 @@ This app checks control results against the common rules, and works out which ru
 
 - Imports control results from a CSV and marks the runs that break a rule, with the likely cause.
 - Compares 21 options for a test by false alarms, how well they catch a real problem, and how many patients can safely go between control runs. Then it names one.
+- Tests how fast an average of patient results would notice a problem between control runs.
 - Makes a monthly summary you can open in Tableau or Power BI.
 
 The planner uses 50,000 simulated labs. I checked its math against published numbers: with the same assumptions as Westgard's calculator, it gives 75 and 40 patients between runs where his gives 74 and 39. [docs/design.md](docs/design.md) has the research, the math and the one difference I could not explain.
@@ -36,6 +37,7 @@ It also works without the page:
 .venv/bin/labqc demo results.csv
 .venv/bin/labqc check results.csv
 .venv/bin/labqc plan --allowable 10 --bias 2 --cv 2
+.venv/bin/labqc patients patients.csv --error 8
 ```
 
 ## Test it

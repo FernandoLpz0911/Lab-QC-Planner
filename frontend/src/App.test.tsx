@@ -8,7 +8,7 @@ const LIST = {
   tests: ['Glucose', 'Sodium'],
   rules: { '1-3s': 'One control is more than 3 SD from its mean', '10x': 'Ten in a row' },
   default_rules: ['1-3s', '10x'],
-  demo: false,
+  demo: true,
 }
 const REVIEW = {
   test: 'Glucose',
@@ -54,6 +54,14 @@ const POWER = {
   ],
 }
 
+const average = (window: number, until_low: number | null) => ({
+  window, cut: 0, low: 90, high: 110, false_alarms: 0.3, until_high: 12, until_low,
+  good_enough: until_low !== null,
+})
+const WATCH = {
+  results: 6000, mean: 100, error: 8, best: average(25, 30), options: [average(5, null), average(25, 30)],
+}
+
 let calls: string[]
 let plan: { status: number; body: unknown }
 
@@ -68,6 +76,7 @@ beforeEach(() => {
     if (url.startsWith('/api/plan')) return answer(plan.body, plan.status)
     if (url === '/api/power') return answer(POWER)
     if (url === '/api/results') return answer({ detail: 'Line 3: level and value must be numbers' }, 422)
+    if (url.startsWith('/api/patients')) return answer(WATCH)
     return answer(REVIEW)
   })
 })
@@ -126,6 +135,18 @@ test('an impossible plan shows the reason and no old answer', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Choose rules' }))
   expect((await screen.findByRole('alert')).textContent).toMatch(/bias alone/)
   expect(screen.queryByText(/^Use /)).toBeNull()
+})
+
+test('patient averages use made-up results until a file is picked', async () => {
+  render(<App />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Patient averages' }))
+  expect(await screen.findByText('Average the last 25 results.')).toBeTruthy()
+  expect(screen.getByText(/at most 30 more results/)).toBeTruthy()
+  expect(screen.getByText('Not noticed')).toBeTruthy()
+  expect(calls).toContain('/api/patients?test=Glucose&error=8')
+  await userEvent.upload(screen.getByLabelText(/Patient results/), new File(['value'], 'p.csv'))
+  expect(await screen.findByText('Average the last 25 results.')).toBeTruthy()
+  expect(calls.at(-1)).toBe('/api/patients?error=8')
 })
 
 test('the hardest level has the least allowable error per CV', () => {

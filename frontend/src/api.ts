@@ -57,6 +57,25 @@ export interface Power {
   options: { rules: string; controls: number; rejects: number[] }[]
 }
 
+export interface Average {
+  window: number
+  cut: number
+  low: number
+  high: number
+  false_alarms: number
+  until_high: number | null
+  until_low: number | null
+  good_enough: boolean
+}
+
+export interface Watch {
+  results: number
+  mean: number
+  error: number
+  options: Average[]
+  best: Average | null
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api${path}`, init)
   if (response.ok) return response.json()
@@ -78,8 +97,16 @@ export const getPlan = (inputs: Record<string, string>) =>
 
 export const getPower = () => request<Power>('/power')
 
-export function uploadResults(file: File) {
+function post<T>(path: string, file: File) {
   const body = new FormData()
   body.append('file', file)
-  return request<{ rows: number; added: number }>('/results', { method: 'POST', body })
+  return request<T>(path, { method: 'POST', body })
 }
+
+export const uploadResults = (file: File) => post<{ rows: number; added: number }>('/results', file)
+
+/** With no file, the server uses made-up patient results for the test. */
+export const getWatch = (test: string, error: string, file: File | null) =>
+  file
+    ? post<Watch>(`/patients?${new URLSearchParams({ error })}`, file)
+    : request<Watch>(`/patients?${new URLSearchParams({ test, error })}`)

@@ -2,7 +2,7 @@
 
 Medical labs measure control samples with a known value next to patient samples. If a control comes out wrong, the patient results from that run are held until the problem is found. The hard part is deciding how far off is too far. Tight rules stop good runs all day. Loose rules let bad results reach patients.
 
-This project does two things. It checks control results against the usual rules, and it works out which rules a given test needs.
+This project checks control results against the usual rules, works out which rules a given test needs, and tries out patient results as an extra check.
 
 ## Why this problem
 
@@ -10,6 +10,7 @@ Westgard QC asked more than 1,280 labs about this in 2025 [1]:
 
 - 52% stop a run whenever a control is more than 2 SD out, on every test they do.
 - 75% simply repeat the control when it fails.
+- Fewer than 9% watch patient results as an extra check.
 - 33% have a control out of range every day. It was 23% in 2021.
 
 These fit together. A 2 SD limit rejects about 9% of good runs with two controls and 18% with four [2]. When most alarms are false, people stop trusting them. The same groups who publish these numbers also publish the fix: pick rules for each test, based on how precise it is and how much error is allowed. The math for that is known, but it is usually found in paid software, spreadsheets or printed charts.
@@ -19,6 +20,8 @@ These fit together. A 2 SD limit rejects about 9% of good runs with two controls
 Check results. Import a CSV of control results. Each result becomes a z-score: how many SDs it is from its target. The app draws a Levey-Jennings chart per control level, marks the runs that break a rule, and says whether it looks like random error or a shift.
 
 Choose rules. Enter the allowable error, CV and bias of a test, and how many patients are tested between control runs. The app compares 21 options (7 rule sets, each with 2, 3 or 4 controls) and names the cheapest one that is good enough.
+
+Watch patient averages. Upload past patient results of one test and an error to notice. The app compares 15 ways to average them and says how many results would pass before that error is noticed.
 
 Report. One query gives the mean, CV and drift per test, level and month. It can be downloaded as CSV for Tableau or Power BI.
 
@@ -52,6 +55,20 @@ times how much the shift raises the share of bad results.
 
 The rejection rates come from simulation, because rules like 4-1s look back over several runs and have no simple formula. The rates only depend on the rules, the number of controls and the size of the shift in SDs, not on the test. So they are simulated once (50,000 labs per number of controls), saved in `labqc/data/power.json`, and looked up after that. The page answers right away, and everyone gets the same answer.
 
+## Patient averages
+
+Controls are measured a few times a day, so a problem can sit between two runs for hours. Patient results come in all the time. If a machine starts reading 8% high, their average goes up by 8% too.
+
+The method follows a 2019 study in a small lab [12]. It averages the last 5, 10, 25, 50 or 100 results. It can leave out the highest and lowest results first, so that a few very sick patients don't move the average. The limits are the lowest and highest average seen on normal days.
+
+I changed two things. The study picked cutoffs by hand for each test, for example potassium above 6. Here the app leaves out nothing, 1% or 5% at each end, so it works for any test. And the limits come from the first half of the results while everything else is measured on the second half. Limits taken from the same results can't give a false alarm on them, which would look better than it is.
+
+To measure speed, the app makes every result after some point too high or too low, and counts the results until the average leaves its limits. It does this from 200 starting points and takes the median. An alarm that would have come at the same moment anyway does not count. Without that check, an average that gives many false alarms looked like it noticed a 0.5% error. An average is good enough with at most 1 false alarm per 1,000 results, which is my choice, and when it notices both directions at least half of the time.
+
+The answer is the best of 15 on the same data, so expect a real lab to do a little worse. Patients also differ by weekday and clinic, which the made-up results do not show.
+
+Uploaded patient results are read once and not saved. Only the value column is used.
+
 ## How I know the numbers are right
 
 The tests compare the simulation with exact math and with numbers other people published:
@@ -63,6 +80,8 @@ The tests compare the simulation with exact math and with numbers other people p
 - A 2025 study used 1-3s/2-2s/R-4s/4-1s with four controls for sigma 4 to 5, and found no rule good enough below 4 [9]. The planner picks the same rules at sigma 4 and nothing at 3.5.
 
 There is one difference I could not explain. For three and four controls the same calculator gives larger run sizes (305 and 472 at sigma 4.28) than this formula (at most about 200 and 395). The page does not say how it counts those rules. The planner is the more careful of the two there.
+
+The study on patient averages found that an error the size of the allowable one took a median of 7 to 86 results to notice, slowest for creatinine that reads too high [12]. The made-up results behave alike, but that is not a check, because I chose them. The counting itself is tested on steady results, where the right answer can be worked out by hand.
 
 The rules are also written twice, once to be easy to read for real data and once to be fast for the simulation. A test checks that both agree on thousands of random runs.
 
@@ -85,7 +104,7 @@ The rules are also written twice, once to be easy to read for real data and once
 
 ## What could come next
 
-- Use patient results as an extra control, with moving averages. A 2019 study found that a shift the size of the allowable error took a median of 7 to 86 results to notice, depending on the test and direction [12]. Fewer than 9% of labs do this [1].
+- Combine controls and patient averages in one plan, so a lab could see if it can run fewer controls.
 - Compare several analyzers that run the same test.
 
 ## Sources

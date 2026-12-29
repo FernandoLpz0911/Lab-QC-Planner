@@ -45,3 +45,23 @@ def demo_csv(seed: int = 7) -> str:
                 lot = "B" if new_lot else "A"
                 writer.writerow([test, level, lot, when, f"{value:.{digits}f}"])
     return out.getvalue()
+
+
+PATIENT_RESULTS = 6000
+
+
+def demo_patients(test: str, seed: int = 7) -> np.ndarray:
+    """Made-up patient results: a healthy group plus, for some tests, sick patients far above it."""
+    rng = np.random.default_rng([seed, list(TESTS).index(test)])
+    n = PATIENT_RESULTS
+    if test == "Sodium":
+        return rng.normal(139.5, 2.6, n).round(0)
+    if test == "Potassium":
+        return rng.normal(4.2, 0.4, n).round(1)
+    middle, spread, sick, digits = {
+        "Creatinine": (0.9, 0.25, 0.04, 2),
+        "Glucose": (98, 0.2, 0.08, 0),
+    }[test]
+    values = middle * np.exp(rng.normal(0, spread, n))
+    values = np.where(rng.random(n) < sick, values * rng.uniform(1.5, 4, n), values)
+    return values.round(digits)

@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from labqc import api, cli, store
-from labqc.demo import NOISE, OUTLIER, SHIFT, demo_csv
+from labqc.demo import NOISE, OUTLIER, SHIFT, demo_csv, demo_patients
 from labqc.review import review
 
 HEADER = "test,level,lot,measured_at,value\n"
@@ -166,3 +166,29 @@ def test_check_passes_when_nothing_is_wrong(tmp_path):
     path = tmp_path / "ok.csv"
     path.write_text(HEADER + "Glucose,1,A,2026-01-05,95\n")
     assert cli.main(["check", str(path)]) == 0
+
+
+def test_api_patient_averages(client):
+    made_up = client.get("/api/patients", params={"test": "Sodium", "error": 3}).json()
+    assert made_up["results"] == 6000 and len(made_up["options"]) == 15
+    assert client.get("/api/patients", params={"test": "Iron", "error": 3}).status_code == 404
+
+    def send(content, error=5):
+        files = {"file": ("p.csv", content)}
+        return client.post("/api/patients", params={"error": error}, files=files)
+
+    lines = "value\n" + "\n".join(f"{4 + i % 7 / 10}" for i in range(1000))
+    assert send(lines).json()["results"] == 1000
+    assert send("value\n4\n").json()["detail"].startswith("This needs at least 1,000")
+    assert send("value\nx\n").json()["detail"] == "Line 2: value must be a number"
+    assert send(lines, error=0).status_code == 422
+    assert client.get("/api/tests").json()["tests"] == []
+
+
+def test_command_line_patient_averages(tmp_path, capsys):
+    path = tmp_path / "patients.csv"
+    path.write_text("value\n" + "\n".join(map(str, demo_patients("Creatinine"))))
+    assert cli.main(["patients", str(path), "--error", "10"]) == 0
+    assert "*" in capsys.readouterr().out
+    assert cli.main(["patients", str(path), "--error", "0.5"]) == 0
+    assert "No average is good enough" in capsys.readouterr().out
