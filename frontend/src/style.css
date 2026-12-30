@@ -48,7 +48,7 @@ h1 { font-size: 1.4rem; margin: 0; }
 h2 { font-size: 1.05rem; margin: 1.75rem 0 0.25rem; }
 h2 small { font-weight: 400; color: var(--muted); }
 
-nav { display: flex; gap: 1.25rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0.25rem 0; cursor: pointer; }
 nav button[aria-pressed='true'] { text-decoration: underline; text-underline-offset: 0.35em; }
 button.link { padding: 0; }
@@ -57,11 +57,34 @@ button.link, a { color: inherit; text-decoration: underline; text-decoration-col
 
 .controls { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem 1.25rem; margin: 1.25rem 0; }
 .controls label { display: grid; gap: 0.2rem; font-size: 0.85rem; }
-select, input[type='number'] { font: inherit; padding: 0.3rem 0.4rem; box-sizing: border-box; }
+select, form input, input[type='number'] { font: inherit; padding: 0.3rem 0.4rem; box-sizing: border-box; }
 input[type='number'] { width: 7rem; }
 
-fieldset { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; border: 1px solid var(--line); }
-fieldset label { white-space: nowrap; }
+details { margin: 0.75rem 0; }
+summary { cursor: pointer; }
+.rules { display: grid; gap: 0.35rem; margin: 0.5rem 0; }
+
+.solid, .file { padding: 0.35rem 0.8rem; border: 1px solid var(--muted); border-radius: 4px; }
+.solid:disabled { opacity: 0.6; }
+.controls .file { font-size: 1rem; cursor: pointer; position: relative; }
+.controls .file:focus-within { outline: 2px solid var(--series-1); outline-offset: 2px; }
+.file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 0 1.25rem; }
+.tabs [aria-pressed='true'] { text-decoration: underline; text-underline-offset: 0.35em; }
+.problems { list-style: none; padding: 0; margin: 0.5rem 0 1.5rem; }
+.problems li { padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+.problems h3 { font-size: 1rem; margin: 0; }
+.problems p { margin: 0.2rem 0; overflow-wrap: anywhere; }
+form label { display: grid; gap: 0.2rem; font-size: 0.85rem; }
+.problems form { display: grid; gap: 0.6rem; justify-items: start; max-width: 30rem; margin-top: 0.5rem; }
+.problems form label { width: 100%; }
+.problems form label:last-of-type { width: 7rem; }
+.problems form input { width: 100%; }
+.target { display: flex; flex-wrap: wrap; align-items: end; gap: 0.5rem 1rem; margin: 0.75rem 0; }
+.target > span { width: 14rem; }
+.target small { display: block; }
+@media (max-width: 30rem) { .target > span { width: 100%; } }
 
 .note { color: var(--muted); font-size: 0.9rem; }
 .answer { font-size: 1.25rem; margin-bottom: 0.25rem; }
@@ -103,4 +126,5 @@ th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.75rem 0.35rem
 th { font-weight: 600; }
 td { font-variant-numeric: tabular-nums; }
 .number { text-align: right; }
+.nowrap { white-space: nowrap; }
 .picked { background: var(--picked); }

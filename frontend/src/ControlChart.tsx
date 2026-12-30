@@ -24,7 +24,9 @@ export default function ControlChart({ runs, level }: { runs: Run[]; level: numb
     return <p className="note">Level {level} needs 20 results before it can be charted.</p>
   }
 
-  const limit = Math.max(3.5, ...points.map((p) => Math.abs(p.z))) + 0.3
+  // Taken over all levels, so the charts can be compared by eye.
+  const scores = runs.flatMap((run) => run.controls.map((c) => Math.abs(c.z ?? 0)))
+  const limit = Math.max(3.5, ...scores) + 0.3
   const innerWidth = width - PAD.left - PAD.right
   const x = (i: number) => PAD.left + (innerWidth * (i + 0.5)) / points.length
   const y = (z: number) =>

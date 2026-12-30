@@ -21,7 +21,9 @@ class Option:
     controls: int
     false_rejects: float  # chance that a good run is rejected
     detection: float  # chance that the critical shift is caught by the first run after it
+    spread_detection: float  # the same for the critical spread; shown, but not required
     largest_run: int  # most patients between control runs
+    fails: tuple[str, ...]  # what is wrong with it: "false alarms", "shift" or "patients"
     good_enough: bool
 
 
@@ -29,6 +31,7 @@ class Option:
 class Plan:
     sigma: float
     critical_shift: float  # in SD
+    critical_spread: float  # how many times larger the SD gets
     patients: int
     options: list[Option]
     best: Option | None
@@ -89,6 +92,7 @@ def plan(allowable: float, bias: float, cv: float, patients: int) -> Plan:
         raise ValueError("Patients per run must be at least 1.")
     sigma = sigma_metric(allowable, bias, cv)
     critical = max(0.0, sigma - Z_ONE_SIDED_5_PERCENT)
+    spread = max(1.0, sigma / Z_ONE_SIDED_5_PERCENT)
     table = power_table()
     shifts = np.array(table["shifts"])
     options = []
@@ -96,19 +100,27 @@ def plan(allowable: float, bias: float, cv: float, patients: int) -> Plan:
         false_rejects = entry["rejects"][0]
         detection = float(np.interp(critical, shifts, entry["rejects"]))
         run = largest_run(sigma, shifts, np.array(entry["brackets"]))
+        checks = {
+            "false alarms": false_rejects <= MAX_FALSE_REJECTS,
+            "shift": detection >= MIN_DETECTION,
+            "patients": run >= patients,
+        }
+        fails = tuple(name for name, passed in checks.items() if not passed)
         options.append(
             Option(
                 rules=entry["rules"],
                 controls=entry["controls"],
                 false_rejects=false_rejects,
                 detection=round(detection, 4),
+                spread_detection=round(
+                    float(np.interp(spread, table["spreads"], entry["spread_rejects"])), 4
+                ),
                 largest_run=run,
-                good_enough=false_rejects <= MAX_FALSE_REJECTS
-                and detection >= MIN_DETECTION
-                and run >= patients,
+                fails=fails,
+                good_enough=not fails,
             )
         )
     # Fewest controls first, because each one costs reagent, then fewest false alarms.
     enough = [o for o in options if o.good_enough]
     best = min(enough, key=lambda o: (o.controls, o.false_rejects)) if enough else None
-    return Plan(round(sigma, 2), round(critical, 2), patients, options, best)
+    return Plan(round(sigma, 2), round(critical, 2), round(spread, 2), patients, options, best)

@@ -7,6 +7,11 @@ def test_published_cholesterol_example():
     """Allowable error 10%, bias 2%, CV 2% must catch a shift of 2.35 SD."""
     result = plan(allowable=10, bias=2, cv=2, patients=100)
     assert (result.sigma, result.critical_shift) == (4.0, 2.35)
+    assert result.critical_spread == 2.42
+
+
+def test_a_poor_test_never_asks_for_a_smaller_spread():
+    assert plan(allowable=1, bias=0, cv=1, patients=1).critical_spread == 1
 
 
 def test_bias_counts_the_same_in_both_directions():
@@ -40,3 +45,10 @@ def test_allowable_error_uses_the_wider_limit():
     assert allowable_error("Glucose", 50) == 12  # 6 mg/dL is wider than 8%
     assert allowable_error("Sodium", 160) == pytest.approx(2.5)
     assert allowable_error("Something else", 10) is None
+
+
+def test_each_option_says_why_it_fails():
+    fails = {(o.rules, o.controls): o.fails for o in plan(10, 2, 2, 100).options}
+    assert fails["1-2s", 4] == ("false alarms",)
+    assert "shift" in fails["1-3s", 2]
+    assert fails["1-3s/2-2s/R-4s/4-1s", 4] == ()

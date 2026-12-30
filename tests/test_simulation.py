@@ -27,6 +27,15 @@ def test_single_limit_rules_match_the_exact_probability(limit, controls):
     assert np.abs(simulated - exact).max() < (0.02 if limit == 2.0 else 0.01)
 
 
+@pytest.mark.parametrize("controls", [2, 3, 4])
+@pytest.mark.parametrize("limit", [2.0, 2.5, 3.0, 3.5])
+def test_spread_matches_the_exact_probability(limit, controls):
+    outside = 2 * beyond(limit / np.array(TABLE["spreads"]))
+    exact = 1 - (1 - outside) ** controls
+    simulated = option(f"1-{limit:g}s", controls)["spread_rejects"]
+    assert np.abs(simulated - exact).max() < (0.02 if limit == 2.0 else 0.01)
+
+
 @pytest.mark.parametrize(("controls", "published"), [(2, 0.09), (3, 0.14), (4, 0.18)])
 def test_false_rejections_of_1_2s_match_the_published_ones(controls, published):
     assert option("1-2s", controls)["rejects"][0] == pytest.approx(published, abs=0.015)
